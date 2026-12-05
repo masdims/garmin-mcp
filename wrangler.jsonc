@@ -20,10 +20,6 @@
     // IANA time zone used to resolve "today" when a date is omitted
     "TIMEZONE": "Asia/Jakarta"
   },
-  // Required production secrets will be enabled after the first Worker exists
-  // and the values have been added under Settings > Variables and Secrets.
-  // Do not commit GARMIN_API_KEY or ACCESS_AUD here.
-  "access": {
-    "dev": { "aud": "local-dev", "identity": { "email": "owner@example.com" } }
-  }
+  // Runtime secrets are configured in Workers & Pages > garmin-mcp > Settings.
+  // Never put GARMIN_API_KEY or owner credentials in this file or Git.
 }
