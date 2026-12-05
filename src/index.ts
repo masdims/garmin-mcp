@@ -2,8 +2,8 @@
  * Garmin Connect MCP server on Cloudflare Workers.
  *
  * - /mcp        Streamable HTTP MCP endpoint, protected by OAuth 2.1.
- * - /authorize  Consent page where the owner approves an MCP client, behind
- *               Cloudflare Access.
+ * - /authorize  Consent page where the owner approves an MCP client, protected
+ *               by owner HTTP Basic authentication.
  * - OAuth metadata, token, registration and revocation endpoints are served by
  *   OAuthProvider.
  */
