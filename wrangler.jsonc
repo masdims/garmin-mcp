@@ -19,7 +19,7 @@
     "GARMIN_REGION": "global",
     // IANA time zone used to resolve "today" when a date is omitted
     "TIMEZONE": "Asia/Jakarta"
-  }
+  },
   // ACCESS_AUD is the audience tag of the Cloudflare Access application
   // protecting /authorize. It is a Worker secret, never a plain-text var.
   "access": {
