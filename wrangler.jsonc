@@ -19,7 +19,7 @@
     "GARMIN_REGION": "global",
     // IANA time zone used to resolve "today" when a date is omitted
     "TIMEZONE": "Asia/Jakarta"
-  },
+  }
   // Runtime secrets are configured in Workers & Pages > garmin-mcp > Settings.
   // Never put GARMIN_API_KEY or owner credentials in this file or Git.
 }
