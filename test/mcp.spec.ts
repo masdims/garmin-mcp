@@ -10,26 +10,15 @@ import { mockGarmin } from "./helpers";
 const BASE = "https://garmin-mcp.example.com";
 const REDIRECT = "https://client.example.com/callback";
 
-/**
- * An execution context as Cloudflare passes it once Access has signed the
- * owner in (`access.dev` in wrangler.jsonc only applies to `wrangler dev`).
- */
-function contextWithAccess(ctx: ExecutionContext): ExecutionContext {
-  const access = { aud: env.ACCESS_AUD, getIdentity: async () => ({ email: "owner@example.com" }) };
-  return new Proxy(ctx, {
-    get(target, property) {
-      if (property === "access") return access;
-      const value = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-}
-
 async function call(path: string, init?: RequestInit): Promise<Response> {
   const ctx = createExecutionContext();
+  const headers = new Headers(init?.headers);
+  if (new URL(`${BASE}${path}`).pathname === "/authorize" && !headers.has("authorization")) {
+    headers.set("authorization", `Basic ${btoa("test-owner:test-owner-password-with-32-characters")}`);
+  }
   // Requests reaching a Worker carry incoming `cf` properties; these tests don't need any.
-  const request = new Request(`${BASE}${path}`, init) as Request<unknown, IncomingRequestCfProperties>;
-  const response = await worker.fetch(request, env, contextWithAccess(ctx));
+  const request = new Request(`${BASE}${path}`, { ...init, headers }) as Request<unknown, IncomingRequestCfProperties>;
+  const response = await worker.fetch(request, env, ctx);
   await waitOnExecutionContext(ctx);
   return response;
 }
@@ -119,14 +108,16 @@ describe("OAuth", () => {
     expect(response.headers.get("www-authenticate")).toContain("resource_metadata=");
   });
 
-  it("serves the consent page only to requests that passed this Access application", async () => {
-    const request = new Request(`${BASE}/authorize?client_id=x`);
-    const withAccess = (aud: string) =>
-      ({ access: { aud, getIdentity: async () => ({ email: "owner@example.com" }) } }) as unknown as ExecutionContext;
+  it("protects the consent page with owner Basic authentication", async () => {
+    const url = `${BASE}/authorize?client_id=x`;
+    const missing = await handleAuthorize(new Request(url), env, {} as ExecutionContext);
+    expect(missing.status).toBe(401);
+    expect(missing.headers.get("www-authenticate")).toContain("Basic");
 
-    expect((await handleAuthorize(request, env, {} as ExecutionContext)).status).toBe(403);
-    expect((await handleAuthorize(request, env, withAccess("another-app"))).status).toBe(403);
-    expect((await handleAuthorize(request, { ...env, ACCESS_AUD: "" }, withAccess(""))).status).toBe(403);
+    const wrong = new Request(url, {
+      headers: { authorization: `Basic ${btoa("wrong:wrong-password")}` },
+    });
+    expect((await handleAuthorize(wrong, env, {} as ExecutionContext)).status).toBe(401);
   });
 });
 
