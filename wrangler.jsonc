@@ -20,6 +20,9 @@
     // IANA time zone used to resolve "today" when a date is omitted
     "TIMEZONE": "Asia/Jakarta"
   }
-  // Runtime secrets are configured in Workers & Pages > garmin-mcp > Settings.
-  // Never put GARMIN_API_KEY or owner credentials in this file or Git.
+  // ACCESS_AUD is the audience tag of the Cloudflare Access application
+  // protecting /authorize. It is a Worker secret, never a plain-text var.
+  "access": {
+    "dev": { "aud": "local-dev", "identity": { "email": "owner@example.com" } }
+  }
 }
