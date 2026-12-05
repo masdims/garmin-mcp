@@ -8,8 +8,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           GARMIN_API_KEY: "test-api-key",
-          OWNER_AUTH_USERNAME: "test-owner",
-          OWNER_AUTH_PASSWORD: "test-owner-password-with-32-characters",
+          ACCESS_AUD: "local-dev",
         },
       },
     }),
