@@ -250,10 +250,10 @@ Scripts:
    ```
 
 2. Add `GARMIN_API_KEY`, `OWNER_AUTH_USERNAME`, and `OWNER_AUTH_PASSWORD` as Worker Secrets before using the production OAuth flow. The owner password must be a unique random value of at least 32 characters.
-3. Deploy, uploading both secrets at the same time:
+3. Deploy the Worker from Cloudflare after all three Worker Secrets have been configured in the dashboard:
 
    ```bash
-   pnpm wrangler deploy --secrets-file .env
+   pnpm run deploy
    ```
 
 4. Wrangler prints the Worker URL: add `/mcp` and [connect a client](#connecting-a-client).
