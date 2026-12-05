@@ -129,7 +129,8 @@ They live in `.env` locally and as Worker secrets in production. They never go t
 | Name | What it is | Where to get it |
 |---|---|---|
 | `GARMIN_API_KEY` | The Personal API key of your Garmin Connect account. The server exchanges it for 24-hour tokens. | In [Garmin Connect → Personal API](https://connect.garmin.com/app/settings/personalApiToken), signed in on the web: *Create Key*, accept the terms and pick an expiry (30, 90, 180 days or 1 year). It is shown **only once**. Only one key can be active: creating another requires deleting the current one. |
-| `OWNER_AUTH_USERNAME` | Username for the browser-based owner login to `/authorize`. | Choose a private username; store it as a Worker Secret. |\n| `OWNER_AUTH_PASSWORD` | Password for the browser-based owner login to `/authorize`. Must be at least 32 characters. | Generate a unique random password and store it as a Worker Secret. It is never committed to Git. |
+| `OWNER_AUTH_USERNAME` | Username for the browser-based owner login to `/authorize`. | Choose a private username; store it as a Worker Secret. |
+| `OWNER_AUTH_PASSWORD` | Password for the browser-based owner login to `/authorize`. Must be at least 32 characters. | Generate a unique random password and store it as a Worker Secret. It is never committed to Git. |
 
 ### Variables
 
