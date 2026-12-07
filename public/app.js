@@ -507,7 +507,6 @@
     $all("[data-view-target]").forEach(function (button) {
       button.classList.toggle("active", button.getAttribute("data-view-target") === view);
     });
-    if (view === "recovery" && getStoredTokens()) loadRecovery();
     if (view === "activities" && getStoredTokens() && !$("#activityStart").value) {
       $("#activityStart").value = dateOffset(-29);
       $("#activityEnd").value = todayJakarta();

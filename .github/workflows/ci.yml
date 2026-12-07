@@ -19,5 +19,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node --check public/app.js
+      - run: node --check public/v2.js
+      - run: node --check public/sw.js
       - run: pnpm typecheck
       - run: pnpm test
