@@ -7,6 +7,7 @@ interface __BaseEnv_Env {
 	TIMEZONE: "Asia/Jakarta";
 	GARMIN_API_KEY: string;
 	ACCESS_AUD: string;
+	ACCESS_TEAM_DOMAIN: "https://morning-bush-8aad.cloudflareaccess.com";
 	
 }
 declare namespace Cloudflare {
@@ -20,7 +21,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "GARMIN_REGION" | "TIMEZONE" | "GARMIN_API_KEY" | "ACCESS_AUD">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "GARMIN_REGION" | "TIMEZONE" | "GARMIN_API_KEY" | "ACCESS_AUD" | "ACCESS_TEAM_DOMAIN">> {}
 }
 declare module "*.txt" {
 	const value: string;
