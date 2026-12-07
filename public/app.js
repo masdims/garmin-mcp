@@ -111,6 +111,7 @@
   function storeTokens(tokens) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
     updateConnectionUI(true);
+    window.dispatchEvent(new Event("runlab:connected"));
   }
   function clearTokens() {
     localStorage.removeItem(STORAGE_KEY);

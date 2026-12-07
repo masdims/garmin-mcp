@@ -259,6 +259,54 @@
   function renderActivitiesList(target, activities, message) {
     target.innerHTML = activities && activities.length ? activities.map(renderActivityButton).join("") : empty(message || "No activities found.");
   }
+  async function loadBodyMetrics(force) {
+    if (!isConnected() || state.loading.has("bodyMetrics")) return;
+    state.loading.add("bodyMetrics");
+    try {
+      const end = today(), start = dateAdd(end, -89);
+      const results = await Promise.allSettled([
+        call("garmin_get_weigh_ins", { startDate: start, endDate: end, period: "day" }, { force }),
+        call("garmin_get_fitness_age", { date: end, fullHistoryScan: false }, { force })
+      ]);
+      const weighIns = results[0].status === "fulfilled" ? arrayOf(results[0].value, ["data", "weighIns", "entries"]) : [];
+      const latest = weighIns.slice().sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
+      if (latest) {
+        const weight = num(latest.weight);
+        const fat = num(latest.bodyFat) ?? num(latest.bodyFatPercent) ?? num(latest.bodyFatPercentage);
+        const bmi = num(latest.bmi);
+        $("#bodyLatestWeight").textContent = weight === null ? "—" : fmt(weight, 1) + " kg";
+        $("#bodyWeightDate").textContent = getDate(latest) ? "Recorded " + dateLabel(getDate(latest)) : "Latest recorded weigh-in";
+        $("#bodyFat").textContent = fat === null ? "—" : fmt(fat, 1) + "%";
+        $("#bodyBmi").textContent = bmi === null ? "—" : fmt(bmi, 1);
+        const sorted = weighIns.filter((item) => num(item.weight) !== null).sort((a, b) => getDate(a).localeCompare(getDate(b)));
+        $("#bodyWeightChart").innerHTML = svgLineChart(sorted.slice(-20).map((item) => ({ label: dateLabel(getDate(item)), value: num(item.weight) })), {
+          label: "Body weight history", digits: 1, orange: true, empty: "Not enough weigh-ins for a weight trend."
+        });
+      } else {
+        $("#bodyLatestWeight").textContent = "—";
+        $("#bodyWeightDate").textContent = "No weigh-in found in the last 90 days";
+        $("#bodyFat").textContent = "—";
+        $("#bodyBmi").textContent = "—";
+        $("#bodyWeightChart").innerHTML = empty("No weigh-ins were returned for the last 90 days.");
+      }
+      if (results[1].status === "fulfilled" && results[1].value) {
+        const fitness = results[1].value;
+        const age = recursive(fitness, ["fitnessAge", "currentFitnessAge", "fitnessAgeValue"], 0);
+        const achievable = recursive(fitness, ["achievableFitnessAge"], 0);
+        $("#bodyFitnessAge").textContent = age == null ? "—" : fmt(age, 1) + " yrs";
+        $("#bodyFitnessAgeNote").textContent = achievable == null ? "Garmin Fitness Age" : "Achievable " + fmt(achievable, 1) + " yrs";
+      } else {
+        $("#bodyFitnessAge").textContent = "—";
+        $("#bodyFitnessAgeNote").textContent = results[1].status === "rejected" ? "Not available for this account" : "No record returned";
+      }
+      state.body = { weighIns, fitnessAge: results[1].status === "fulfilled" ? results[1].value : null };
+    } catch (error) {
+      notify("Body metrics could not be loaded: " + error.message, "error");
+    } finally {
+      state.loading.delete("bodyMetrics");
+    }
+  }
+
   async function loadPerformance(force) {
     if (!isConnected()) { notify("Connect Garmin first.", "error"); return; }
     if (state.loading.has("performance")) return;
@@ -294,6 +342,7 @@
       $("#activityCount").textContent = fmt(activities.length);
       $("#activityDistance").textContent = fmt(meters / 1000, 1) + " km";
       renderActivitiesList($("#activityResults"), activities, "No running sessions found for the selected range.");
+      loadBodyMetrics(force);
       notify("Performance history updated.", "success");
     } catch (error) {
       notify("Performance could not be loaded: " + error.message, "error");
