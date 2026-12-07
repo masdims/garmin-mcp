@@ -692,7 +692,7 @@
     const minLon = Math.min(...points.map((p) => p.lon)), maxLon = Math.max(...points.map((p) => p.lon));
     const dx = maxLon - minLon || 1, dy = maxLat - minLat || 1;
     const coords = points.map((p) => (18 + (p.lon - minLon) / dx * 564).toFixed(1) + "," + (180 - (p.lat - minLat) / dy * 145).toFixed(1)).join(" ");
-    return '<div class="route-wrap"><p class="eyebrow">GPS ROUTE · ' + points.length + " SAMPLED POINTS</p><svg viewBox=\"0 0 600 200\" role=\"img\" aria-label=\"Activity GPS route\"><polyline points=\"" + coords + "\" fill=\"none\" stroke=\"#b8e36a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"" + coords.split(" ")[0].split(",")[0] + "\" cy=\"" + coords.split(" ")[0].split(",")[1] + "\" r=\"5\" fill=\"#ff7b39\"/></svg></div>';
+    return '<div class="route-wrap"><p class="eyebrow">GPS ROUTE · ' + points.length + ' SAMPLED POINTS</p><svg viewBox="0 0 600 200" role="img" aria-label="Activity GPS route"><polyline points="' + coords + '" fill="none" stroke="#b8e36a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="' + coords.split(" ")[0].split(",")[0] + '" cy="' + coords.split(" ")[0].split(",")[1] + '" r="5" fill="#ff7b39"/></svg></div>';
   }
   async function openActivity(activityIdValue) {
     const id = Number(activityIdValue);
