@@ -3,7 +3,7 @@
  *
  * - /mcp        Streamable HTTP MCP endpoint, protected by OAuth 2.1.
  * - /authorize  Consent page where the owner approves an MCP client, protected
- *               by owner HTTP Basic authentication.
+ *               by Cloudflare Access.
  * - OAuth metadata, token, registration and revocation endpoints are served by
  *   OAuthProvider.
  */
@@ -16,13 +16,65 @@ import { SERVER_INFO, createServer } from "./mcp/server";
 const MCP_ROUTE = "/mcp";
 const DAY_S = 86_400;
 
-const mcpHandler = createMcpHandler(() => createServer(env), { route: MCP_ROUTE });
+function describeError(error: unknown) {
+  if (error instanceof Error) {
+    return { name: error.name, message: error.message, stack: error.stack };
+  }
+  return { message: String(error) };
+}
+
+const mcpHandler = createMcpHandler(() => {
+  console.log("[garmin-mcp] creating MCP server", {
+    hasGarminApiKey: Boolean(env.GARMIN_API_KEY),
+    hasOAuthKv: Boolean(env.OAUTH_KV),
+    timezone: env.TIMEZONE || "UTC",
+  });
+  try {
+    return createServer(env);
+  } catch (error) {
+    console.error("[garmin-mcp] MCP server factory failed", describeError(error));
+    throw error;
+  }
+}, { route: MCP_ROUTE });
 
 const apiHandler = {
-  fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    const { auth } = ctx as OAuthResourceContext<unknown>;
-    if (!auth.scope.includes(SCOPE)) return insufficientScope(auth, [SCOPE]);
-    return mcpHandler(request, env, ctx);
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    try {
+      const auth = (ctx as OAuthResourceContext<unknown>).auth;
+      if (!auth) {
+        console.error("[garmin-mcp] OAuthProvider did not attach auth context", {
+          method: request.method,
+          path: new URL(request.url).pathname,
+        });
+        return Response.json({ error: "missing_oauth_context" }, { status: 500 });
+      }
+
+      if (!Array.isArray(auth.scope)) {
+        console.error("[garmin-mcp] OAuth auth context has an unexpected scope shape", {
+          scopeType: typeof auth.scope,
+          scopeIsArray: Array.isArray(auth.scope),
+        });
+        return Response.json({ error: "invalid_oauth_scope_context" }, { status: 500 });
+      }
+
+      if (!auth.scope.includes(SCOPE)) return insufficientScope(auth, [SCOPE]);
+
+      const response = await mcpHandler(request, env, ctx);
+      if (response.status >= 500) {
+        const responseBody = await response.clone().text().catch(() => "");
+        console.error("[garmin-mcp] MCP handler returned HTTP 5xx", {
+          status: response.status,
+          method: request.method,
+          path: new URL(request.url).pathname,
+          contentType: response.headers.get("content-type"),
+          responseBody: responseBody.slice(0, 2000),
+        });
+      }
+      return response;
+    } catch (error) {
+      console.error("[garmin-mcp] API handler threw", describeError(error));
+      return Response.json({ error: "mcp_api_handler_failed" }, { status: 500 });
+    }
   },
 };
 
