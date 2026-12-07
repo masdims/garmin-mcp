@@ -189,3 +189,115 @@ input[type=date]{color-scheme:dark}
   .connection-pill{display:none}.topbar-actions .button-primary{padding:8px 9px}.metric-value{font-size:21px}
   .activity-stats .activity-stat:last-child{display:none}.hero-visual{margin-left:-25px}.detail-grid{grid-template-columns:1fr}
 }
+
+
+/* Garmin RunLab V2 */
+.fine-print{font-size:9px;line-height:1.6;color:#75818d;margin:12px 0 0}
+.v2-grid{grid-template-columns:1fr 1fr}
+.performance-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.large-chart{min-height:225px;margin-top:18px;position:relative}
+.large-chart svg{width:100%;height:220px;overflow:visible;display:block}
+.chart-gridline{stroke:rgba(135,153,168,.14);stroke-width:1;stroke-dasharray:4 6}
+.chart-axis-label{fill:#7f8b96;font-size:10px}
+.chart-line{fill:none;stroke:var(--lime);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.chart-line.orange{stroke:var(--orange)}
+.chart-area{fill:url(#runlabArea)}
+.chart-point{fill:var(--lime);stroke:#111820;stroke-width:2}
+.chart-tooltip-label{fill:#d8e1e7;font-size:10px}
+.zone-list{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.zone-row{display:grid;grid-template-columns:44px 1fr 74px;gap:10px;align-items:center}
+.zone-name{font-size:10px;color:var(--soft)}
+.zone-track{height:8px;border-radius:20px;background:#26313b;overflow:hidden}
+.zone-fill{height:100%;border-radius:20px;background:linear-gradient(90deg,var(--lime),var(--orange))}
+.zone-value{text-align:right;font-size:10px;color:var(--muted)}
+.load-comparison{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:18px}
+.load-box{background:#0e141a;border:1px solid rgba(130,148,160,.14);border-radius:11px;padding:14px}
+.load-box span{display:block;color:var(--muted);font-size:8px;letter-spacing:1px}
+.load-box strong{display:block;font-size:22px;margin-top:7px}
+.load-box small{display:block;color:#7d8994;font-size:9px;margin-top:3px}
+.table-panel{margin-top:14px}
+.table-scroll{overflow:auto;margin-top:14px}
+.data-table{width:100%;border-collapse:collapse;min-width:600px}
+.data-table th{color:#7f8b96;font-size:8px;letter-spacing:1px;text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);font-weight:700}
+.data-table td{padding:12px 10px;border-bottom:1px solid rgba(128,145,158,.11);font-size:10px;color:#c5cdd4}
+.data-table tbody tr:last-child td{border-bottom:0}
+.data-table td:first-child{color:var(--text);font-weight:650}
+.table-empty{text-align:center;color:var(--muted)!important;padding:24px!important}
+.coach-hero-v2{border:1px solid rgba(184,227,106,.22);border-radius:var(--radius);padding:27px 30px;background:linear-gradient(115deg,rgba(184,227,106,.09),rgba(27,35,39,.95) 55%,rgba(255,123,57,.07));display:flex;align-items:center;justify-content:space-between;gap:25px;min-height:210px}
+.coach-hero-v2 h2{font-size:25px;letter-spacing:-.8px;margin:0 0 9px}
+.coach-hero-v2 p:not(.eyebrow){font-size:11px;color:var(--muted);max-width:620px;margin:0}
+.coach-disclaimer{font-size:8px;color:#a0b77e;letter-spacing:1.3px;margin-top:17px}
+.coach-gauge{width:120px;height:120px;min-width:120px;border-radius:50%;border:6px solid #33413a;box-shadow:inset 0 0 0 7px rgba(184,227,106,.05);display:flex;align-items:center;justify-content:center;flex-direction:column;position:relative}
+.coach-gauge:before{content:"";position:absolute;inset:-6px;border:6px solid var(--lime);border-right-color:transparent;border-bottom-color:transparent;border-radius:50%;transform:rotate(-35deg)}
+.coach-gauge strong{font-size:29px;line-height:1}.coach-gauge span{font-size:7px;line-height:1.25;color:var(--muted);text-align:center;letter-spacing:1px;margin-top:5px}
+.coach-signal-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:14px 0}
+.signal-card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:14px}
+.signal-card span{font-size:8px;color:var(--muted);letter-spacing:1px;display:block}
+.signal-card strong{display:block;font-size:18px;margin-top:8px}
+.signal-card small{display:block;font-size:9px;color:var(--muted);margin-top:3px}
+.signal-card.good{border-color:rgba(184,227,106,.25)}.signal-card.caution{border-color:rgba(255,169,103,.25)}.signal-card.unknown{border-style:dashed}
+.recommendation-card{padding:16px 0}.recommendation-tag{display:inline-flex;padding:5px 8px;border:1px solid rgba(184,227,106,.25);background:rgba(184,227,106,.07);border-radius:7px;color:var(--lime);font-size:8px;letter-spacing:1px}
+.recommendation-card h3{font-size:18px;margin:12px 0 7px}.recommendation-card p{font-size:10px;color:var(--muted);margin:0;line-height:1.7}
+.evidence-list{margin-top:10px}.evidence-item{display:flex;gap:9px;padding:10px 0;border-bottom:1px solid rgba(128,145,158,.12);font-size:10px;color:#aeb8c1}.evidence-item:last-child{border-bottom:0}
+.evidence-item i{width:6px;height:6px;min-width:6px;border-radius:50%;background:var(--lime);margin-top:5px}.evidence-item.caution i{background:var(--orange)}.evidence-item.unknown i{background:#71808d}
+.prompt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:15px}
+.prompt-card{position:relative;text-align:left;min-height:105px;background:#0f151b;border:1px solid var(--line);border-radius:11px;padding:14px;color:var(--text)}
+.prompt-card strong{display:block;font-size:10px;padding-right:18px}.prompt-card span{display:block;font-size:9px;color:var(--muted);margin-top:6px}.prompt-card i{position:absolute;right:13px;top:13px;color:var(--lime);font-style:normal}
+.prompt-card:hover{border-color:rgba(184,227,106,.4);background:#141c22}
+.training-week-header{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid var(--line);background:linear-gradient(110deg,rgba(255,123,57,.07),var(--panel));border-radius:15px;padding:19px 22px;margin-bottom:13px}
+.training-week-header h2{font-size:22px;margin:0}.training-week-header p:not(.eyebrow){font-size:10px;color:var(--muted);margin:5px 0 0}
+.week-nav{display:flex;align-items:center;gap:7px}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin-bottom:14px}
+.calendar-day{border:1px solid var(--line);background:var(--panel);border-radius:12px;min-height:155px;padding:11px 9px;display:flex;flex-direction:column;gap:8px}
+.calendar-day.today{border-color:rgba(255,123,57,.45);background:linear-gradient(180deg,rgba(255,123,57,.07),var(--panel))}
+.calendar-day.selected{box-shadow:inset 0 0 0 1px var(--lime)}
+.calendar-day-head{display:flex;justify-content:space-between;align-items:center;gap:4px}.calendar-day-head span{font-size:8px;color:var(--muted);text-transform:uppercase}.calendar-day-head strong{font-size:14px}
+.calendar-session{border-radius:7px;padding:7px;background:#202a32;border-left:2px solid var(--lime);cursor:pointer}
+.calendar-session.rest{border-left-color:#788591}.calendar-session.quality{border-left-color:var(--orange)}
+.calendar-session strong{display:block;font-size:8px;line-height:1.3}.calendar-session small{display:block;color:var(--muted);font-size:8px;margin-top:3px}
+.calendar-add{margin-top:auto;color:#7d8994;border:1px dashed rgba(128,145,158,.22);border-radius:7px;padding:5px;text-align:center;font-size:8px}
+.plan-editor{margin-bottom:14px}
+.plan-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-top:16px}
+.plan-form label,.race-form label,.pace-input-row label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:9px}
+.plan-form input,.plan-form select,.race-form input,.race-form select,.pace-input-row input,.pace-input-row select{width:100%;min-width:0}
+.plan-notes{grid-column:span 3}
+.plan-form button{align-self:end}
+.plan-session-list{margin-top:14px}
+.plan-session{display:grid;grid-template-columns:90px 1fr auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid rgba(128,145,158,.12)}
+.plan-session:last-child{border:0}.plan-session-date{color:var(--muted);font-size:9px}.plan-session-main strong{display:block;font-size:10px}.plan-session-main small{display:block;font-size:9px;color:var(--muted);margin-top:3px}
+.plan-session-actions{display:flex;gap:5px}.small-action{background:transparent;border:1px solid var(--line);border-radius:7px;color:var(--muted);padding:5px 8px;font-size:9px}
+.race-hero{border:1px solid rgba(255,123,57,.25);border-radius:var(--radius);padding:25px 30px;background:linear-gradient(110deg,rgba(255,123,57,.12),rgba(24,31,37,.95) 58%,rgba(184,227,106,.05));display:flex;align-items:center;justify-content:space-between;min-height:165px;margin-bottom:14px}
+.race-hero h2{font-size:26px;margin:0 0 6px;letter-spacing:-.8px}.race-hero p:not(.eyebrow){color:var(--muted);font-size:10px;margin:0}
+.race-flag{font-size:10px;letter-spacing:3px;text-align:center;padding:17px;border:1px solid rgba(255,123,57,.35);border-radius:13px;color:#ffd2b4;transform:rotate(4deg)}.race-flag span{color:var(--orange);font-size:16px;font-weight:800}
+.race-form{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:15px}.race-form button{grid-column:1/-1}
+.race-pace-result{margin-top:15px;display:flex;align-items:baseline;gap:10px}.race-pace-result strong{font-size:42px;letter-spacing:-1.5px;color:var(--lime)}.race-pace-result span{font-size:9px;color:var(--muted);letter-spacing:1px}
+.race-goal-details{font-size:10px;color:var(--muted);min-height:25px}
+.pace-input-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;border-top:1px solid rgba(128,145,158,.14);padding-top:14px;margin-top:16px}
+.prediction-result{border-radius:9px;background:#0e141a;padding:12px;margin-top:12px;font-size:10px;line-height:1.6;color:var(--muted)}
+.race-checklist{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px}
+.checklist-item{display:flex;align-items:center;gap:9px;border:1px solid rgba(128,145,158,.13);background:#0f151b;padding:10px;border-radius:9px;font-size:10px;color:#bac4cc}
+.checklist-item input{min-width:0;accent-color:var(--lime)}
+.detail-modal{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:20px}
+.detail-modal-backdrop{position:absolute;inset:0;background:rgba(4,7,10,.78);backdrop-filter:blur(5px)}
+.detail-modal-content{position:relative;width:min(100%,850px);max-height:min(90vh,900px);overflow:auto;background:#111820;border:1px solid #34404b;border-radius:18px;box-shadow:var(--shadow);padding:22px}
+.detail-modal-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.detail-modal-header h2{margin:0;font-size:20px}.detail-modal-header p:not(.eyebrow){margin:5px 0 0;font-size:10px;color:var(--muted)}
+.detail-modal-body{padding-top:15px}.detail-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.detail-kpi{background:#0c1218;border:1px solid rgba(128,145,158,.14);border-radius:10px;padding:12px}
+.detail-kpi span{display:block;color:var(--muted);font-size:8px}.detail-kpi strong{display:block;font-size:18px;margin-top:5px}
+.split-table{width:100%;border-collapse:collapse;margin-top:15px;min-width:500px}.split-table th,.split-table td{text-align:right;padding:9px;border-bottom:1px solid rgba(128,145,158,.13);font-size:9px}.split-table th:first-child,.split-table td:first-child{text-align:left}.split-table th{color:var(--muted);font-size:8px;letter-spacing:1px}
+.detail-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+@media(max-width:1100px){.performance-kpis{grid-template-columns:repeat(2,1fr)}.calendar-grid{gap:5px}.calendar-day{padding:8px 6px}.plan-form{grid-template-columns:repeat(2,1fr)}.plan-notes{grid-column:span 2}.plan-form button{grid-column:span 2}}
+@media(max-width:760px){
+  .v2-grid{grid-template-columns:1fr}.performance-kpis{gap:9px}.large-chart{min-height:190px}.large-chart svg{height:185px}
+  .coach-hero-v2{padding:20px;min-height:0;gap:12px}.coach-hero-v2 h2{font-size:20px}.coach-gauge{width:88px;height:88px;min-width:88px}.coach-gauge strong{font-size:22px}
+  .coach-signal-grid{grid-template-columns:repeat(2,1fr);gap:8px}.prompt-grid{grid-template-columns:1fr}
+  .calendar-grid{grid-template-columns:repeat(7,minmax(90px,1fr));overflow-x:auto;padding-bottom:6px}.calendar-day{min-height:135px}
+  .training-week-header{padding:16px;align-items:flex-start}.training-week-header h2{font-size:18px}.week-nav{gap:4px}
+  .plan-form{grid-template-columns:1fr 1fr}.plan-notes{grid-column:span 2}.plan-form button{grid-column:span 2}
+  .race-hero{padding:20px}.race-hero h2{font-size:21px}.race-flag{font-size:8px;padding:12px}
+  .race-form{grid-template-columns:1fr}.race-form button{grid-column:auto}
+  .pace-input-row{grid-template-columns:1fr 1fr}.pace-input-row button{grid-column:1/-1}
+  .race-checklist{grid-template-columns:1fr}
+  .detail-modal{padding:8px}.detail-modal-content{padding:16px;max-height:94vh}.detail-kpis{grid-template-columns:repeat(2,1fr)}
+}
