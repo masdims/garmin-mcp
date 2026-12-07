@@ -13,6 +13,7 @@ Everyone deploys it to their own Cloudflare account with their own Garmin key: i
 - [Local development](#local-development)
 - [Tests, CI and evals](#tests-ci-and-evals)
 - [Deployment](#deployment)
+- [Garmin RunLab web app](#garmin-runlab-web-app)
 - [Connecting a client](#connecting-a-client)
 - [Operations](#operations)
 - [Security](#security)
@@ -268,6 +269,24 @@ Check and deploy. Secrets and KV are kept between deploys:
 ```bash
 pnpm check && pnpm run deploy
 ```
+
+## Garmin RunLab web app
+
+The same Worker also serves a responsive, installable PWA at the root URL:
+
+- **Open the app:** `https://garmin-mcp.<your-subdomain>.workers.dev/`
+- **Health endpoint:** `/health`
+- **MCP endpoint:** `/mcp`
+- **OAuth callback:** `/oauth/callback`
+
+RunLab connects to the Worker using OAuth 2.1 Authorization Code + PKCE and calls the existing MCP tools from the browser. It includes an overview dashboard, running activity search, sleep/HRV recovery view, and a connection/privacy page. The UI is read-only and does not need a Garmin password or Garmin API key in the browser.
+
+**Install on mobile**
+
+- Android: open the app URL in Chrome and choose *Install app* (or *Add to Home screen*).
+- iPhone/iPad: open the app URL in Safari, tap *Share*, then *Add to Home Screen*.
+
+The app stores its OAuth access/refresh token in this browser's local storage to keep the device connected. Use the Connection page to remove that local session on a shared device. The Garmin Personal API key remains a Cloudflare Worker Secret.
 
 ## Connecting a client
 

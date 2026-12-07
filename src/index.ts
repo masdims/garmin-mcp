@@ -82,14 +82,41 @@ const defaultHandler = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const url = new URL(request.url);
     if (url.pathname === "/authorize") return handleAuthorize(request, env, ctx);
-    if (url.pathname === "/" && request.method === "GET") {
+    if (url.pathname === "/health" && request.method === "GET") {
       return Response.json({
         name: SERVER_INFO.title,
         version: SERVER_INFO.version,
+        app: url.origin,
         mcp: `${url.origin}${MCP_ROUTE}`,
+        status: "ok",
       });
     }
-    return new Response("Not found", { status: 404 });
+
+    // Serve the RunLab web app from the same Worker origin as the MCP endpoint.
+    // This keeps OAuth redirects and browser-to-MCP requests same-origin.
+    const assets = (env as unknown as {
+      ASSETS?: { fetch: (request: Request) => Promise<Response> };
+    }).ASSETS;
+    if (!assets) return new Response("Web app assets are not configured.", { status: 503 });
+
+    const assetResponse = await assets.fetch(request);
+    const headers = new Headers(assetResponse.headers);
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/oauth/callback") {
+      headers.set("Cache-Control", "no-cache");
+      headers.set(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      );
+      headers.set("X-Frame-Options", "DENY");
+    }
+    return new Response(assetResponse.body, {
+      status: assetResponse.status,
+      statusText: assetResponse.statusText,
+      headers,
+    });
   },
 };
 

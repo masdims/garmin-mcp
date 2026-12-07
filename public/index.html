@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e12">
+  <meta name="description" content="Your personal Garmin running and recovery dashboard.">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <title>Garmin RunLab</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Garmin RunLab home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span class="brand-copy"><strong>RUN<span>LAB</span></strong><small>GARMIN CONNECT</small></span>
+      </a>
+      <div class="topbar-actions">
+        <div id="connectionStatus" class="connection-pill disconnected"><i></i><span>Not connected</span></div>
+        <button id="installButton" class="button button-quiet install-button" type="button" hidden>Install app</button>
+        <button id="refreshButton" class="icon-button" type="button" aria-label="Refresh Garmin data" title="Refresh data">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>
+        </button>
+        <button id="connectButton" class="button button-primary" type="button">Connect Garmin</button>
+        <button id="disconnectButton" class="button button-quiet" type="button" hidden>Disconnect</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="sidebar-label">WORKSPACE</div>
+        <nav class="side-nav" aria-label="Main navigation">
+          <button class="nav-item active" type="button" data-view-target="overview"><span class="nav-icon">◫</span><span>Overview</span></button>
+          <button class="nav-item" type="button" data-view-target="activities"><span class="nav-icon">↗</span><span>Activities</span><span class="nav-count" id="activityNavCount">—</span></button>
+          <button class="nav-item" type="button" data-view-target="recovery"><span class="nav-icon">♡</span><span>Recovery</span></button>
+          <button class="nav-item" type="button" data-view-target="account"><span class="nav-icon">⚙</span><span>Connection</span></button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-device">
+            <div class="device-icon">⌚</div>
+            <div><strong>Garmin Connect</strong><small id="sidebarSync">Waiting for connection</small></div>
+          </div>
+          <div class="read-only-note"><span class="read-only-dot"></span> READ-ONLY ACCESS</div>
+          <small class="sidebar-version">RUNLAB · 1.0</small>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <div id="globalAlert" class="alert" role="status" hidden></div>
+
+        <section class="page-view active" id="view-overview">
+          <div class="page-heading">
+            <div><p class="eyebrow">YOUR TRAINING SPACE</p><h1>Training overview</h1><p class="page-subtitle" id="todayLabel">Your Garmin data, in one place.</p></div>
+            <div class="heading-actions"><span class="date-chip" id="dateChip">—</span><button class="button button-outline" id="overviewRefresh" type="button">↻ <span>Refresh data</span></button></div>
+          </div>
+
+          <div id="connectPanel" class="connect-panel">
+            <div class="connect-orbit"><span>⌚</span><i></i><b></b></div>
+            <div class="connect-copy"><p class="eyebrow">START HERE</p><h2>Connect your Garmin account</h2><p>Authorize this app to read your activities, sleep, heart rate and recovery data. Your Garmin API key stays safely on the Cloudflare Worker.</p><button class="button button-primary" id="connectPanelButton" type="button">Connect Garmin <span>→</span></button></div>
+            <div class="connect-side-note"><span class="read-only-dot"></span> PRIVATE · READ-ONLY</div>
+          </div>
+
+          <div id="dashboardContent" hidden>
+            <div class="hero-panel">
+              <div class="hero-text"><p class="eyebrow">GARMIN DAILY SNAPSHOT</p><h2>Small steps.<br><em>Strong consistency.</em></h2><p id="heroCaption">Your latest synced signals will appear here.</p><div class="hero-tags"><span>● LIVE GARMIN DATA</span><span>ASIA/JAKARTA</span></div></div>
+              <div class="hero-visual" aria-hidden="true"><div class="hero-ring ring-one"></div><div class="hero-ring ring-two"></div><div class="hero-ring ring-three"></div><div class="hero-figure"><span></span></div><div class="hero-visual-label">RUN<br>YOUR<br>DAY</div></div>
+              <div class="hero-corner">01 / OVERVIEW</div>
+            </div>
+
+            <div class="section-heading"><div><p class="eyebrow">TODAY</p><h2>Daily metrics</h2></div><span class="section-meta" id="dailyDataDate">—</span></div>
+            <div class="metric-grid">
+              <article class="metric-card metric-distance"><div class="metric-top"><span>Distance</span><span class="metric-symbol">↗</span></div><div class="metric-value" id="metricDistance">—</div><div class="metric-foot">Total distance <small>KM</small></div><div class="metric-line"></div></article>
+              <article class="metric-card"><div class="metric-top"><span>Steps</span><span class="metric-symbol">⌁</span></div><div class="metric-value" id="metricSteps">—</div><div class="metric-foot">Daily movement</div><div class="metric-line line-lime"></div></article>
+              <article class="metric-card"><div class="metric-top"><span>Resting HR</span><span class="metric-symbol">♡</span></div><div class="metric-value" id="metricRhr">—</div><div class="metric-foot">Beats per minute <small>BPM</small></div><div class="metric-line line-orange"></div></article>
+              <article class="metric-card"><div class="metric-top"><span>Active calories</span><span class="metric-symbol">✳</span></div><div class="metric-value" id="metricCalories">—</div><div class="metric-foot">Active energy <small>KCAL</small></div><div class="metric-line line-blue"></div></article>
+            </div>
+
+            <div class="content-grid overview-grid">
+              <section class="panel mileage-panel">
+                <div class="panel-heading"><div><p class="eyebrow">RUNNING VOLUME</p><h2>Last 7 days</h2></div><div class="panel-total"><strong id="weekMileage">—</strong><span>KM TOTAL</span></div></div>
+                <div class="chart-wrap"><div class="chart-y-axis"><span>—</span><span>—</span><span>0</span></div><div class="bar-chart" id="weeklyChart"><div class="empty-chart">Connect Garmin to load your running volume.</div></div></div>
+                <div class="chart-legend"><span><i></i> Running distance</span><span id="weekRunCount">— runs</span></div>
+              </section>
+              <section class="panel coach-panel">
+                <div class="panel-heading"><div><p class="eyebrow">RUNLAB NOTES</p><h2>Training signals</h2></div><span class="spark-icon">✳</span></div>
+                <div id="coachNotes" class="coach-notes"><div class="empty-state">Your training signals will appear after sync.</div></div>
+                <div class="panel-footer">Based on synced Garmin records · Not a medical assessment</div>
+              </section>
+            </div>
+
+            <section class="panel recent-panel">
+              <div class="panel-heading"><div><p class="eyebrow">YOUR LOGBOOK</p><h2>Recent runs</h2></div><button class="text-button" type="button" data-view-target="activities">View all activities <span>→</span></button></div>
+              <div id="recentRuns" class="activity-list"><div class="empty-state">No recent running activities loaded.</div></div>
+            </section>
+            <div class="sync-footer"><span><i class="read-only-dot"></i> Read-only Garmin data</span><span id="lastSync">Not synced yet</span></div>
+          </div>
+        </section>
+
+        <section class="page-view" id="view-activities">
+          <div class="page-heading"><div><p class="eyebrow">TRAINING HISTORY</p><h1>Activities</h1><p class="page-subtitle">Review your runs and compare recent training volume.</p></div><span class="date-chip">GARMIN CONNECT</span></div>
+          <section class="panel filter-panel">
+            <div class="filter-copy"><p class="eyebrow">ACTIVITY SEARCH</p><h2>Find your sessions</h2></div>
+            <div class="filter-fields"><label>From<input id="activityStart" type="date"></label><label>To<input id="activityEnd" type="date"></label><label>Sport<select id="activitySport"><option value="running">Running</option><option value="">All sports</option><option value="cycling">Cycling</option><option value="walking">Walking</option><option value="hiking">Hiking</option></select></label><button class="button button-primary" id="searchActivities" type="button">Search activities</button></div>
+          </section>
+          <div class="activity-summary-grid"><article class="mini-stat"><span>SESSIONS</span><strong id="activityCount">—</strong></article><article class="mini-stat"><span>DISTANCE</span><strong id="activityDistance">—</strong></article><article class="mini-stat"><span>LONGEST RUN</span><strong id="activityLongest">—</strong></article><article class="mini-stat"><span>AVG. PACE</span><strong id="activityPace">—</strong></article></div>
+          <section class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">ACTIVITY LOG</p><h2>Sessions</h2></div><span class="section-meta" id="activityRangeLabel">—</span></div>
+            <div id="activityResults" class="activity-list"><div class="empty-state">Search activities to see your training history.</div></div>
+          </section>
+        </section>
+
+        <section class="page-view" id="view-recovery">
+          <div class="page-heading"><div><p class="eyebrow">REST & ADAPTATION</p><h1>Recovery</h1><p class="page-subtitle">Sleep, heart-rate variability and daily stress signals.</p></div><button class="button button-outline" id="recoveryRefresh" type="button">↻ <span>Refresh</span></button></div>
+          <div class="recovery-banner"><div><p class="eyebrow">RECOVERY CONTEXT</p><h2>Listen to the trend,<br><em>not one number.</em></h2><p>Compare sleep, HRV and resting heart rate over several days. Garmin metrics are context, not a diagnosis or a standalone training prescription.</p></div><div class="recovery-mark">HRV<span>↗</span></div></div>
+          <div class="recovery-grid">
+            <article class="recovery-card"><div class="recovery-card-top"><span>OVERNIGHT HRV</span><span>♡</span></div><strong id="recoveryHrv">—</strong><small id="recoveryHrvStatus">Waiting for data</small><div class="recovery-card-bottom" id="recoveryHrvBaseline">Baseline —</div></article>
+            <article class="recovery-card"><div class="recovery-card-top"><span>SLEEP DURATION</span><span>☾</span></div><strong id="recoverySleep">—</strong><small id="recoverySleepScore">Sleep score —</small><div class="recovery-card-bottom" id="recoverySleepStages">Deep / REM —</div></article>
+            <article class="recovery-card"><div class="recovery-card-top"><span>RESTING HEART RATE</span><span>♡</span></div><strong id="recoveryRhr">—</strong><small>Beats per minute</small><div class="recovery-card-bottom" id="recoveryRhrTrend">7-day average —</div></article>
+            <article class="recovery-card"><div class="recovery-card-top"><span>AVERAGE STRESS</span><span>⌁</span></div><strong id="recoveryStress">—</strong><small>Garmin stress scale</small><div class="recovery-card-bottom" id="recoveryStressNote">Daily summary</div></article>
+          </div>
+          <section class="panel recovery-detail"><div class="panel-heading"><div><p class="eyebrow">LATEST RECORDS</p><h2>Recovery details</h2></div><span class="section-meta" id="recoveryDate">—</span></div><div id="recoveryDetails" class="detail-grid"><div class="empty-state">Connect Garmin and refresh to load recovery records.</div></div></section>
+        </section>
+
+        <section class="page-view" id="view-account">
+          <div class="page-heading"><div><p class="eyebrow">APP & DATA</p><h1>Connection</h1><p class="page-subtitle">Manage your Garmin connection and local app session.</p></div></div>
+          <section class="panel account-panel">
+            <div class="account-header"><div class="account-icon">⌚</div><div><p class="eyebrow">GARMIN PERSONAL API</p><h2 id="accountStatusTitle">Not connected</h2><p id="accountStatusText">Connect your Garmin account to load your data.</p></div><span class="status-tag" id="accountStatusTag">OFFLINE</span></div>
+            <div class="account-rows"><div><span>MCP endpoint</span><strong>Same-origin secure connection</strong></div><div><span>Access method</span><strong>OAuth 2.1 · PKCE</strong></div><div><span>Permissions</span><strong>Read-only · garmin:read</strong></div><div><span>Available Garmin tools</span><strong id="accountToolCount">26 tools after connection</strong></div><div><span>Timezone</span><strong>Asia/Jakarta</strong></div></div>
+            <div class="account-actions"><button class="button button-primary" id="accountConnect" type="button">Connect / Reconnect</button><button class="button button-outline" id="exportData" type="button" disabled>Export latest data</button><button class="button button-danger" id="accountDisconnect" type="button" hidden>Remove this device session</button></div>
+          </section>
+          <section class="panel privacy-panel"><p class="eyebrow">PRIVACY & SECURITY</p><h2>Your Garmin key stays on the server.</h2><p>The Garmin Personal API key is stored as a Cloudflare Worker Secret and is never sent to this browser. This app receives an OAuth access token for read-only Garmin data. The token is stored locally in this browser so the app can reconnect without asking you to approve every visit.</p><ul><li>No external analytics or advertising scripts.</li><li>Garmin API calls are read-only.</li><li>Disconnect removes the locally stored OAuth session from this browser.</li><li>Do not use a shared or public device for this app.</li></ul></section>
+          <section class="panel tools-panel"><div class="panel-heading"><div><p class="eyebrow">MCP CAPABILITIES</p><h2>Available tools</h2></div><span class="section-meta" id="toolsLabel">Not loaded</span></div><div id="toolList" class="tool-list"><div class="empty-state">Connect to load available tools.</div></div></section>
+        </section>
+      </main>
+    </div>
+
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      <button class="mobile-nav-item active" type="button" data-view-target="overview"><span>◫</span><small>Home</small></button>
+      <button class="mobile-nav-item" type="button" data-view-target="activities"><span>↗</span><small>Runs</small></button>
+      <button class="mobile-nav-item" type="button" data-view-target="recovery"><span>♡</span><small>Recovery</small></button>
+      <button class="mobile-nav-item" type="button" data-view-target="account"><span>⚙</span><small>Account</small></button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="loadingOverlay" class="loading-overlay" hidden><div class="loader"></div><strong id="loadingTitle">Connecting to Garmin…</strong><span id="loadingSubtitle">Securely loading your data</span></div>
+</body>
+</html>

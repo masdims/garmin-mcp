@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Garmin RunLab",
+  "short_name": "RunLab",
+  "description": "Personal Garmin running, activity and recovery dashboard.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e12",
+  "theme_color": "#0b0e12",
+  "categories": ["health", "fitness", "sports"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

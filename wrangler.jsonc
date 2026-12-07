@@ -11,6 +11,12 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
   // OAuth clients, grants and tokens, plus the cached Garmin bearer token.
   // Wrangler automatically provisions the namespace on first deploy.
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
