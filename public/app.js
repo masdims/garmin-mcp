@@ -369,6 +369,20 @@
     var response = await mcpRpc("tools/call", { name: name, arguments: args || {} }, false);
     return parseToolData(response && response.result);
   }
+
+  // Narrow public bridge for the RunLab V2 feature modules; credentials stay private.
+  window.RunLabAPI = {
+    callTool: callTool,
+    isConnected: function () { return !!getStoredTokens(); },
+    showView: showView,
+    toast: showToast,
+    setLoading: setLoading,
+    getToday: todayJakarta,
+    dateOffset: dateOffset,
+    formatDate: formatDate,
+    refreshOverview: loadOverview,
+    escapeHtml: escapeHtml
+  };
   async function loadToolCatalog() {
     await ensureMcp();
     var response = await mcpRpc("tools/list", {}, false);
