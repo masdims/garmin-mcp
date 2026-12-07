@@ -796,8 +796,43 @@
       await loadCoachV2(false);
     } catch (_) {}
   }
+  async function searchActivityPage(force) {
+    if (!isConnected()) return;
+    const start = $("#activityStart").value || dateAdd(today(), -29);
+    const end = $("#activityEnd").value || today();
+    const sport = $("#activitySport").value;
+    if (start > end) { notify("Start date must be before end date.", "error"); return; }
+    try {
+      showBusy("Searching your activity history…");
+      const args = { startDate: start, endDate: end, start: 0, limit: 100, sortOrder: "desc", detail: "summary" };
+      if (sport) args.activityType = sport;
+      const data = await call("garmin_search_activities", args, { force: !!force });
+      const activities = normalizeActivities(data);
+      renderActivitiesList($("#activityResults"), activities, "No activities found for this date range.");
+      const meters = activities.reduce((s, a) => s + (Number(a.distance) || 0), 0);
+      const seconds = activities.reduce((s, a) => s + (Number(a.duration) || 0), 0);
+      const longest = activities.reduce((s, a) => Math.max(s, Number(a.distance) || 0), 0);
+      const avgSecondsPerKm = meters > 0 ? Math.round(seconds / (meters / 1000)) : null;
+      $("#activityCount").textContent = fmt(activities.length);
+      $("#activityDistance").textContent = fmt(meters / 1000, 1) + " km";
+      $("#activityLongest").textContent = longest ? fmt(longest / 1000, 1) + " km" : "—";
+      $("#activityPace").textContent = avgSecondsPerKm === null ? "—" : formatPace(avgSecondsPerKm);
+      $("#activityRangeLabel").textContent = dateLabel(start) + " – " + dateLabel(end);
+      if (sport === "running" || !sport) state.activities = activities;
+    } catch (error) {
+      notify("Activity search failed: " + error.message, "error");
+    } finally {
+      hideBusy();
+    }
+  }
+
   function showV2View(view) {
     if (!isConnected()) return;
+    if (view === "activities") {
+      if (!$("#activityStart").value) $("#activityStart").value = dateAdd(today(), -29);
+      if (!$("#activityEnd").value) $("#activityEnd").value = today();
+      searchActivityPage(false);
+    }
     if (view === "performance" && !state.performance) loadPerformance(false);
     if (view === "recovery" && (!state.recovery || Date.now() - state.recovery.loadedAt > CACHE_TTL)) loadRecoveryV2(false);
     if (view === "coach") {
@@ -844,6 +879,7 @@
         writeLocal("runlab_race_checklist_v1", state.checklist);
       }
     });
+    $("#searchActivities").addEventListener("click", () => searchActivityPage(true));
     $("#performanceRefresh").addEventListener("click", () => loadPerformance(true));
     $("#performanceRange").addEventListener("change", () => loadPerformance(true));
     $("#coachRefresh").addEventListener("click", async () => {
@@ -859,14 +895,7 @@
     $("#recoveryRefresh").addEventListener("click", () => loadRecoveryV2(true));
     $("#refreshButton").addEventListener("click", () => { cache.clear(); setTimeout(loadDashboardInsights, 250); });
     $("#overviewRefresh").addEventListener("click", () => { cache.clear(); setTimeout(loadDashboardInsights, 250); });
-    $("#searchActivities").addEventListener("click", () => setTimeout(() => {
-      const from = $("#activityStart").value || dateAdd(today(), -29);
-      const to = $("#activityEnd").value || today();
-      const sport = $("#activitySport").value;
-      call("garmin_search_activities", { startDate: from, endDate: to, activityType: sport || undefined, start: 0, limit: 100, sortOrder: "desc", detail: "summary" }, { force: true })
-        .then((data) => renderActivitiesList($("#activityResults"), normalizeActivities(data), "No activities found."))
-        .catch(() => {});
-    }, 300));
+
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeActivity(); });
     $("#planDate").value = today();
   }

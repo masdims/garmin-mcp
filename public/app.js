@@ -247,7 +247,7 @@
       window.history.replaceState({}, "", "/");
       setLoading(false);
       showToast("Garmin account connected successfully.", "success");
-      await loadOverview();
+      // The RunLab V2 bridge refreshes the dashboard after OAuth completes.
       return true;
     } catch (error) {
       sessionStorage.removeItem(PENDING_KEY);
@@ -508,10 +508,9 @@
       button.classList.toggle("active", button.getAttribute("data-view-target") === view);
     });
     if (view === "recovery" && getStoredTokens()) loadRecovery();
-    if (view === "activities" && getStoredTokens() && !window.__activitiesLoaded) {
+    if (view === "activities" && getStoredTokens() && !$("#activityStart").value) {
       $("#activityStart").value = dateOffset(-29);
       $("#activityEnd").value = todayJakarta();
-      searchActivities();
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -675,10 +674,6 @@
     $("#accountConnect").addEventListener("click", startOAuth);
     $("#disconnectButton").addEventListener("click", disconnect);
     $("#accountDisconnect").addEventListener("click", disconnect);
-    $("#refreshButton").addEventListener("click", loadOverview);
-    $("#overviewRefresh").addEventListener("click", loadOverview);
-    $("#recoveryRefresh").addEventListener("click", loadRecovery);
-    $("#searchActivities").addEventListener("click", searchActivities);
     $("#exportData").addEventListener("click", exportLatest);
     window.addEventListener("beforeinstallprompt", function (event) {
       event.preventDefault();
@@ -707,7 +702,7 @@
       setLoading(true, "Restoring Garmin session…", "Checking your secure access token");
       try {
         await refreshAccessToken(false);
-        await loadOverview();
+        // The RunLab V2 bridge refreshes the dashboard after token restoration.
       } catch (error) {
         clearTokens();
         setLoading(false);
