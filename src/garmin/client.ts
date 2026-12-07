@@ -147,9 +147,21 @@ export class GarminClient {
       throw networkError(error);
     }
 
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       throw new GarminApiError(
-        "Garmin rejected the Personal API key: it may have expired or been deleted. Create a new key at https://connect.garmin.com/app/settings/personalApiToken and update the GARMIN_API_KEY secret.",
+        "Garmin returned HTTP 401 for the Personal API key. Garmin did not accept this key. Confirm that the GARMIN_API_KEY Worker Secret exactly matches the active Personal API key (no missing characters or extra whitespace). If it still fails, test the key from another network before rotating it.",
+        response.status,
+      );
+    }
+    if (response.status === 403) {
+      throw new GarminApiError(
+        "Garmin returned HTTP 403 for the Personal API key. The request reached Garmin, but access was forbidden. Do not assume the key is expired; check account/API eligibility and compare from another network.",
+        response.status,
+      );
+    }
+    if (response.status >= 500) {
+      throw new GarminApiError(
+        `Garmin Personal API token endpoint returned HTTP ${response.status}. This can be a Garmin-side or source-IP/egress issue; retry later and compare from a different network before rotating the key.`,
         response.status,
       );
     }
