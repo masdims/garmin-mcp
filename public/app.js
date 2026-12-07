@@ -246,6 +246,7 @@
       window.history.replaceState({}, "", "/");
       setLoading(false);
       showToast("Garmin account connected successfully.", "success");
+      await loadOverview();
       return true;
     } catch (error) {
       sessionStorage.removeItem(PENDING_KEY);
