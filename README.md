@@ -157,9 +157,10 @@ Set in `wrangler.jsonc`, under `vars`. They are not secret.
 3. Enable **One-time PIN** as the login method.
 4. Add an **Allow** policy that includes only the owner's email address.
 5. Save the application, copy its **Application Audience (AUD) Tag**, and add it as the Worker Secret `ACCESS_AUD`.
-6. Set the Access session duration to a suitable period (24 hours is a practical starting point).
+6. Set the Worker variable `ACCESS_TEAM_DOMAIN` to your team domain, for example `https://<team-name>.cloudflareaccess.com`.
+7. Set the Access session duration to a suitable period (24 hours is a practical starting point).
 
-`wrangler dev` simulates Access with the `access.dev` block in `wrangler.jsonc`; use `ACCESS_AUD=local-dev` locally.
+**Static Assets note:** Cloudflare's internal static-assets router does not forward `ctx.access` to the user Worker. This project therefore validates the signed `Cf-Access-Jwt-Assertion` header against the Access JWKS endpoint, issuer and `ACCESS_AUD`. Keep `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` aligned with the Access team and this application.
 
 ### Environment files
 
