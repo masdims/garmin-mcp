@@ -1,0 +1,836 @@
+(function () {
+  "use strict";
+
+  const api = window.RunLabAPI;
+  if (!api) return;
+
+  const CACHE_TTL = 3 * 60 * 1000;
+  const cache = new Map();
+  const state = {
+    activities: [],
+    recovery: null,
+    daily: null,
+    performance: null,
+    selectedPlanWeek: mondayOf(api.getToday()),
+    plan: readLocal("runlab_training_plan_v1", []),
+    race: readLocal("runlab_race_goal_v1", null),
+    checklist: readLocal("runlab_race_checklist_v1", {}),
+    loading: new Set()
+  };
+
+  const $ = (selector) => document.querySelector(selector);
+  const all = (selector) => Array.from(document.querySelectorAll(selector));
+  const today = () => api.getToday();
+  const esc = (value) => api.escapeHtml(value);
+  const num = (value) => value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+  const fmt = (value, digits = 0) => value === null || value === undefined ? "—" : new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }).format(value);
+  const km = (meters, digits = 1) => num(meters) === null ? "—" : fmt(Number(meters) / 1000, digits);
+  const secondsToDuration = (seconds) => {
+    if (num(seconds) === null) return "—";
+    const total = Math.max(0, Math.round(Number(seconds)));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    return hours ? hours + "h " + String(minutes).padStart(2, "0") + "m" : minutes + "m " + String(secs).padStart(2, "0") + "s";
+  };
+  const pace = (speed) => {
+    if (num(speed) === null || Number(speed) <= 0) return "—";
+    const seconds = Math.round(1000 / Number(speed));
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  };
+  function readLocal(key, fallback) {
+    try { const value = JSON.parse(localStorage.getItem(key) || "null"); return value === null ? fallback : value; }
+    catch (_) { return fallback; }
+  }
+  function writeLocal(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+  function dateParts(date) {
+    const value = new Date(date + "T12:00:00+07:00");
+    return {
+      year: value.getFullYear(), month: value.getMonth(), day: value.getDate(),
+      weekday: value.getDay()
+    };
+  }
+  function dateAdd(date, days) {
+    const d = new Date(date + "T12:00:00+07:00");
+    d.setDate(d.getDate() + days);
+    return dateString(d);
+  }
+  function dateString(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + d;
+  }
+  function mondayOf(date) {
+    const d = new Date(date + "T12:00:00+07:00");
+    const offset = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - offset);
+    return dateString(d);
+  }
+  function dateLabel(date, options) {
+    if (!date) return "—";
+    const d = new Date(String(date).slice(0, 10) + "T12:00:00+07:00");
+    if (isNaN(d.getTime())) return String(date);
+    return new Intl.DateTimeFormat("en-GB", Object.assign({ day: "2-digit", month: "short" }, options || {})).format(d);
+  }
+  function getDate(item) {
+    return String(item && (item.startTimeLocal || item.calendarDate || item.date || item.startTimeGMT || "")).slice(0, 10);
+  }
+  function arrayOf(data, keys) {
+    if (Array.isArray(data)) return data;
+    if (!data || typeof data !== "object") return [];
+    for (const key of keys || ["data", "items", "activities", "results", "dailySummaries", "hrvSummaries", "sleepSummaries", "reports"]) {
+      if (Array.isArray(data[key])) return data[key];
+    }
+    return [];
+  }
+  function recursive(item, keys, depth = 0) {
+    if (!item || typeof item !== "object" || depth > 5) return undefined;
+    for (const key of keys) if (item[key] !== undefined && item[key] !== null) return item[key];
+    const values = Array.isArray(item) ? item : Object.values(item);
+    for (const value of values) {
+      const found = recursive(value, keys, depth + 1);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+  function activityName(item) {
+    return item.activityName || (typeof item.activityType === "string" ? item.activityType : item.activityType && item.activityType.typeKey) || "Running session";
+  }
+  function activityId(item) { return num(item.activityId || item.activityID || item.id); }
+  function cacheKey(name, args) { return name + ":" + JSON.stringify(args || {}); }
+  async function call(name, args, options) {
+    const key = cacheKey(name, args);
+    const hit = cache.get(key);
+    if (!(options && options.force) && hit && Date.now() - hit.time < CACHE_TTL) return hit.value;
+    const result = await api.callTool(name, args || {});
+    cache.set(key, { time: Date.now(), value: result });
+    return result;
+  }
+  function normalizeActivities(data) {
+    return arrayOf(data, ["activities", "items", "results", "data"]).filter((item) => item && typeof item === "object");
+  }
+  async function searchRuns(startDate, endDate, maxPages = 2) {
+    const requests = [];
+    for (let page = 0; page < maxPages; page++) {
+      requests.push(call("garmin_search_activities", {
+        startDate, endDate, activityType: "running",
+        start: page * 100, limit: 100, sortOrder: "desc", detail: "summary"
+      }));
+    }
+    const pages = await Promise.all(requests);
+    const joined = pages.flatMap(normalizeActivities);
+    const seen = new Set();
+    return joined.filter((activity) => {
+      const id = activityId(activity);
+      const key = id === null ? activityName(activity) + getDate(activity) + activity.distance : String(id);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).sort((a, b) => getDate(b).localeCompare(getDate(a)));
+  }
+  function notify(message, type) {
+    if (api.toast) api.toast(message, type || "success");
+  }
+  function isConnected() { return api.isConnected && api.isConnected(); }
+  function showBusy(message) {
+    const overlay = $("#loadingOverlay");
+    if (overlay) {
+      $("#loadingTitle").textContent = message || "Loading Garmin data…";
+      $("#loadingSubtitle").textContent = "Reading your Garmin Connect records";
+      overlay.hidden = false;
+    }
+  }
+  function hideBusy() { if ($("#loadingOverlay")) $("#loadingOverlay").hidden = true; }
+  function empty(message) { return '<div class="empty-state">' + esc(message) + "</div>"; }
+
+  function svgLineChart(points, options) {
+    const opts = options || {};
+    const valid = points.filter((p) => num(p.value) !== null);
+    if (valid.length < 2) return empty(opts.empty || "Not enough records to draw a trend yet.");
+    const width = 620, height = 205, left = 34, right = 12, top = 15, bottom = 30;
+    const values = valid.map((p) => Number(p.value));
+    let min = Math.min.apply(null, values), max = Math.max.apply(null, values);
+    if (min === max) { min -= 1; max += 1; }
+    const pad = (max - min) * 0.15;
+    min -= pad; max += pad;
+    const x = (i) => left + (i / (valid.length - 1)) * (width - left - right);
+    const y = (value) => top + (1 - (value - min) / (max - min)) * (height - top - bottom);
+    const path = valid.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + "," + y(Number(p.value)).toFixed(1)).join(" ");
+    const area = path + " L" + x(valid.length - 1).toFixed(1) + "," + (height - bottom) + " L" + left + "," + (height - bottom) + " Z";
+    const grid = [0, .5, 1].map((ratio) => {
+      const gy = top + ratio * (height - top - bottom);
+      const labelValue = max - ratio * (max - min);
+      return '<line x1="' + left + '" y1="' + gy + '" x2="' + (width - right) + '" y2="' + gy + '" class="chart-gridline"/>' +
+        '<text x="0" y="' + (gy + 3) + '" class="chart-axis-label">' + esc(fmt(labelValue, opts.digits == null ? 0 : opts.digits)) + "</text>";
+    }).join("");
+    const step = Math.max(1, Math.floor(valid.length / 5));
+    const labels = valid.filter((_, i) => i % step === 0 || i === valid.length - 1).map((p) => {
+      const index = valid.indexOf(p);
+      return '<text x="' + x(index) + '" y="' + (height - 7) + '" text-anchor="middle" class="chart-axis-label">' + esc(p.label || "") + "</text>";
+    }).join("");
+    const dots = valid.map((p, i) => '<circle cx="' + x(i) + '" cy="' + y(Number(p.value)) + '" r="3.2" class="chart-point"><title>' + esc(p.label + ": " + fmt(p.value, 1)) + "</title></circle>").join("");
+    return '<svg viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="' + esc(opts.label || "Trend chart") + '">' +
+      '<defs><linearGradient id="runlabArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#b8e36a" stop-opacity=".18"/><stop offset="100%" stop-color="#b8e36a" stop-opacity="0"/></linearGradient></defs>' +
+      grid + '<path d="' + area + '" class="chart-area"/><path d="' + path + '" class="chart-line ' + (opts.orange ? "orange" : "") + '"/>' + dots + labels + "</svg>";
+  }
+  function svgBars(points) {
+    if (!points.length) return empty("No running sessions in this range.");
+    const max = Math.max(1, ...points.map((p) => p.value));
+    const w = 620, h = 205, top = 16, bottom = 32, left = 24, right = 10;
+    const gap = 10, barW = Math.max(7, Math.min(28, (w - left - right - gap * (points.length - 1)) / points.length));
+    const usable = w - left - right - barW * points.length - gap * (points.length - 1);
+    const startX = left + Math.max(0, usable / 2);
+    const bars = points.map((p, i) => {
+      const bh = p.value ? Math.max(3, p.value / max * (h - top - bottom)) : 2;
+      const x = startX + i * (barW + gap);
+      const y = h - bottom - bh;
+      return '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + bh + '" rx="4" fill="' + (p.highlight ? "#ff7b39" : "#b8e36a") + '" opacity=".92"><title>' + esc(p.label + ": " + fmt(p.value, 1) + " km") + "</title></rect>" +
+        '<text x="' + (x + barW / 2) + '" y="' + (h - 8) + '" text-anchor="middle" class="chart-axis-label">' + esc(p.shortLabel || p.label) + "</text>";
+    }).join("");
+    const guides = [0, .5, 1].map((v) => {
+      const y = top + v * (h - top - bottom);
+      return '<line x1="' + left + '" y1="' + y + '" x2="' + (w - right) + '" y2="' + y + '" class="chart-gridline"/>';
+    }).join("");
+    return '<svg viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Weekly running mileage">' + guides + bars + "</svg>";
+  }
+  function weekGroups(activities) {
+    const groups = new Map();
+    (activities || []).forEach((activity) => {
+      const date = getDate(activity);
+      if (!date) return;
+      const week = mondayOf(date);
+      if (!groups.has(week)) groups.set(week, []);
+      groups.get(week).push(activity);
+    });
+    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([week, rows]) => {
+      const distance = rows.reduce((sum, row) => sum + (Number(row.distance) || 0), 0) / 1000;
+      const seconds = rows.reduce((sum, row) => sum + (Number(row.duration) || 0), 0);
+      const elevation = rows.reduce((sum, row) => sum + (Number(row.elevationGain) || 0), 0);
+      const load = rows.reduce((sum, row) => sum + (Number(row.activityTrainingLoad) || 0), 0);
+      return { week, rows, count: rows.length, distance, seconds, elevation, load };
+    });
+  }
+  function getWeeklyZoneSeconds(activities) {
+    const totals = [1, 2, 3, 4, 5].map((zone) => (activities || []).reduce((sum, activity) => sum + (Number(activity["hrTimeInZone_" + zone]) || 0), 0));
+    return totals;
+  }
+  function renderZones(activities) {
+    const totals = getWeeklyZoneSeconds(activities);
+    const total = totals.reduce((s, v) => s + v, 0);
+    if (!total) { $("#zoneDistribution").innerHTML = empty("No per-activity heart-rate zone time was returned for this range."); return; }
+    $("#zoneDistribution").innerHTML = totals.map((value, i) => {
+      const percent = value / total * 100;
+      return '<div class="zone-row"><div class="zone-name">ZONE ' + (i + 1) + '</div><div class="zone-track"><div class="zone-fill" role="progressbar" aria-valuenow="' + percent.toFixed(0) + '" aria-valuemin="0" aria-valuemax="100" data-width="' + percent.toFixed(1) + '"></div></div><div class="zone-value">' + fmt(value / 60) + "m · " + fmt(percent) + "%</div></div>";
+    }).join("");
+    all(".zone-fill").forEach((node) => { node.style.width = node.getAttribute("data-width") + "%"; });
+  }
+  function renderLoad(activities) {
+    const now = today();
+    const d7 = dateAdd(now, -6), d28 = dateAdd(now, -27);
+    const week = activities.filter((a) => getDate(a) >= d7 && getDate(a) <= now);
+    const month = activities.filter((a) => getDate(a) >= d28 && getDate(a) <= now);
+    const sum = (items) => items.reduce((s, a) => s + (Number(a.activityTrainingLoad) || 0), 0);
+    const seven = sum(week), twentyEight = sum(month);
+    const sessionsWithLoad = activities.filter((a) => num(a.activityTrainingLoad) !== null).length;
+    $("#trainingLoadSummary").innerHTML =
+      '<div class="load-box"><span>LAST 7 DAYS</span><strong>' + fmt(seven) + '</strong><small>' + week.length + " running sessions in range</small></div>" +
+      '<div class="load-box"><span>LAST 28 DAYS</span><strong>' + fmt(twentyEight) + '</strong><small>' + month.length + " running sessions in range</small></div>" +
+      '<div class="load-box"><span>ACTIVITIES WITH LOAD</span><strong>' + fmt(sessionsWithLoad) + '</strong><small>of ' + activities.length + " activities retrieved</small></div>" +
+      '<div class="load-box"><span>AVG. LOAD / SESSION</span><strong>' + (sessionsWithLoad ? fmt(sum(activities) / sessionsWithLoad, 1) : "—") + '</strong><small>Garmin activityTrainingLoad</small></div>';
+  }
+  function renderWeeklyTable(groups) {
+    const target = $("#weeklyBreakdown");
+    if (!groups.length) { target.innerHTML = '<tr><td colspan="6" class="table-empty">No running records found for this date range.</td></tr>'; return; }
+    target.innerHTML = groups.slice().reverse().map((g) =>
+      "<tr><td>" + esc(dateLabel(g.week)) + "</td><td>" + g.count + "</td><td>" + fmt(g.distance, 1) + " km</td><td>" + esc(secondsToDuration(g.seconds)) + "</td><td>" + fmt(g.elevation) + " m</td><td>" + (g.rows.some((r) => num(r.activityTrainingLoad) !== null) ? fmt(g.load) : "—") + "</td></tr>"
+    ).join("");
+  }
+  function renderActivityButton(activity) {
+    const id = activityId(activity);
+    const date = dateLabel(getDate(activity), { day: "2-digit", month: "short", year: "numeric" });
+    const dist = num(activity.distance) === null ? "—" : km(activity.distance, 2) + " km";
+    const paceValue = pace(activity.averageSpeed);
+    const hr = num(activity.averageHR) === null ? "—" : fmt(activity.averageHR) + " bpm";
+    return '<button class="activity-row activity-open" type="button" data-activity-id="' + (id === null ? "" : id) + '" ' + (id === null ? "disabled" : "") + '>' +
+      '<span class="activity-icon">↗</span><span class="activity-main"><strong>' + esc(activityName(activity)) + '</strong><small>' + esc(date + " · " + secondsToDuration(activity.duration) + " · " + hr) + '</small></span>' +
+      '<span class="activity-stats"><span class="activity-stat"><strong>' + esc(dist) + '</strong><small>DISTANCE</small></span><span class="activity-stat"><strong>' + esc(paceValue) + '</strong><small>PACE</small></span></span></button>';
+  }
+  function renderActivitiesList(target, activities, message) {
+    target.innerHTML = activities && activities.length ? activities.map(renderActivityButton).join("") : empty(message || "No activities found.");
+  }
+  async function loadPerformance(force) {
+    if (!isConnected()) { notify("Connect Garmin first.", "error"); return; }
+    if (state.loading.has("performance")) return;
+    state.loading.add("performance");
+    showBusy("Building your performance view…");
+    try {
+      const days = Number($("#performanceRange").value || 90);
+      const end = today(), start = dateAdd(end, -(days - 1));
+      const activities = await searchRuns(start, end, days > 90 ? 3 : 2);
+      state.activities = activities;
+      state.performance = { start, end, activities, loadedAt: Date.now() };
+      const groups = weekGroups(activities);
+      const meters = activities.reduce((s, a) => s + (Number(a.distance) || 0), 0);
+      const seconds = activities.reduce((s, a) => s + (Number(a.duration) || 0), 0);
+      const longest = activities.reduce((max, a) => Math.max(max, Number(a.distance) || 0), 0);
+      $("#perfDistance").textContent = fmt(meters / 1000, 1) + " km";
+      $("#perfSessions").textContent = fmt(activities.length);
+      $("#perfLongest").textContent = longest ? fmt(longest / 1000, 1) + " km" : "—";
+      $("#perfPace").textContent = meters > 0 && seconds > 0 ? (Math.floor(seconds / (meters / 1000) / 60) + ":" + String(Math.round(seconds / (meters / 1000)) % 60).padStart(2, "0")) : "—";
+      const tail = groups.slice(-12);
+      $("#performanceVolumeChart").innerHTML = svgBars(tail.map((g) => ({ label: dateLabel(g.week), shortLabel: dateLabel(g.week, { month: "short", day: "2-digit" }), value: g.distance, highlight: g.week === mondayOf(today()) })));
+      $("#perfVolumeMeta").textContent = fmt(groups.length) + " weeks";
+      const pacePoints = groups.slice(-12).map((g) => {
+        const d = g.rows.reduce((s, a) => s + (Number(a.distance) || 0), 0);
+        const t = g.rows.reduce((s, a) => s + (Number(a.duration) || 0), 0);
+        return { label: dateLabel(g.week), value: d > 0 ? t / (d / 1000) / 60 : null };
+      });
+      $("#performancePaceChart").innerHTML = svgLineChart(pacePoints, { label: "Weekly average pace", digits: 1, orange: true, empty: "Not enough pace data to draw a trend." });
+      renderZones(activities);
+      renderLoad(activities);
+      renderWeeklyTable(groups);
+      $("#perfUpdatedAt").textContent = "Updated " + new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date()) + " WIB";
+      $("#activityCount").textContent = fmt(activities.length);
+      $("#activityDistance").textContent = fmt(meters / 1000, 1) + " km";
+      renderActivitiesList($("#activityResults"), activities, "No running sessions found for the selected range.");
+      notify("Performance history updated.", "success");
+    } catch (error) {
+      notify("Performance could not be loaded: " + error.message, "error");
+    } finally {
+      state.loading.delete("performance");
+      hideBusy();
+    }
+  }
+  function parseSleep(item) {
+    return {
+      date: getDate(item),
+      sleep: num(item.sleepTimeSeconds),
+      score: num(item.sleepScore) ?? num(recursive(item, ["overallScore", "sleepScore", "score"])),
+      deep: num(item.deepSleepSeconds),
+      rem: num(item.remSleepSeconds)
+    };
+  }
+  function parseHrv(item) {
+    return {
+      date: getDate(item),
+      avg: num(item.lastNightAvg) ?? num(item.lastNightAverage) ?? num(item.overnightAverage) ?? num(item.hrvValue) ?? num(item.weeklyAvg),
+      weekly: num(item.weeklyAvg) ?? num(item.weeklyAverage),
+      status: item.status || item.hrvStatus || item.lastNightStatus || "—",
+      baseline: item.baseline || item.baselineRange
+    };
+  }
+  function renderRecoveryHistory(hrvRows, sleepRows, dailyRows) {
+    const hrvMap = new Map(hrvRows.map((r) => [getDate(r), parseHrv(r)]));
+    const sleepMap = new Map(sleepRows.map((r) => [getDate(r), parseSleep(r)]));
+    const dailyMap = new Map(dailyRows.map((r) => [getDate(r), r]));
+    const dates = Array.from(new Set([...hrvMap.keys(), ...sleepMap.keys(), ...dailyMap.keys()])).filter(Boolean).sort().slice(-28);
+    const hrvPoints = dates.map((date) => ({ label: dateLabel(date, { day: "2-digit", month: "short" }), value: hrvMap.get(date)?.avg }));
+    const sleepPoints = dates.map((date) => ({ label: dateLabel(date, { day: "2-digit", month: "short" }), value: sleepMap.get(date)?.sleep == null ? null : sleepMap.get(date).sleep / 3600 }));
+    $("#recoveryHrvChart").innerHTML = svgLineChart(hrvPoints, { label: "Overnight HRV trend", digits: 0, empty: "Garmin did not return enough HRV records for a trend." });
+    $("#recoverySleepChart").innerHTML = svgLineChart(sleepPoints, { label: "Sleep duration trend", digits: 1, orange: true, empty: "Garmin did not return enough sleep records for a trend." });
+    const recent = dates.slice(-14).reverse();
+    $("#recoveryHistoryRows").innerHTML = recent.length ? recent.map((date) => {
+      const h = hrvMap.get(date) || {};
+      const s = sleepMap.get(date) || {};
+      const d = dailyMap.get(date) || {};
+      return "<tr><td>" + esc(dateLabel(date, { day: "2-digit", month: "short", year: "numeric" })) + "</td><td>" + esc(s.sleep == null ? "—" : secondsToDuration(s.sleep)) + "</td><td>" + esc(s.score == null ? "—" : fmt(s.score)) + "</td><td>" + esc(h.avg == null ? "—" : fmt(h.avg) + " ms") + "</td><td>" + esc(String(h.status || "—").replace(/_/g, " ")) + "</td><td>" + esc(d.restingHeartRate == null ? "—" : fmt(d.restingHeartRate) + " bpm") + "</td></tr>";
+    }).join("") : '<tr><td colspan="6" class="table-empty">No recovery records returned in this date range.</td></tr>';
+  }
+  async function loadRecoveryV2(force) {
+    if (!isConnected() || state.loading.has("recovery")) return;
+    state.loading.add("recovery");
+    showBusy("Loading recovery trends…");
+    try {
+      const end = today(), start = dateAdd(end, -27);
+      const results = await Promise.allSettled([
+        call("garmin_get_hrv_history", { startDate: start, endDate: end }, { force }),
+        call("garmin_get_sleep_history", { startDate: start, endDate: end, detail: "summary", period: "day" }, { force }),
+        call("garmin_get_daily_summaries", { startDate: start, endDate: end, detail: "summary", period: "day" }, { force }),
+        call("garmin_get_body_battery", { startDate: dateAdd(end, -6), endDate: end }, { force })
+      ]);
+      const hrv = results[0].status === "fulfilled" ? arrayOf(results[0].value, ["hrvSummaries", "data"]) : [];
+      const sleep = results[1].status === "fulfilled" ? arrayOf(results[1].value, ["data", "sleepSummaries"]) : [];
+      const daily = results[2].status === "fulfilled" ? arrayOf(results[2].value, ["data", "dailySummaries"]) : [];
+      const body = results[3].status === "fulfilled" ? arrayOf(results[3].value, ["reports", "data"]) : [];
+      const todayHrv = hrv.slice().sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
+      const todaySleep = sleep.slice().sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
+      const todayDaily = daily.slice().sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
+      const latestHrv = todayHrv ? parseHrv(todayHrv) : {};
+      const latestSleep = todaySleep ? parseSleep(todaySleep) : {};
+      $("#recoveryHrv").textContent = latestHrv.avg == null ? "—" : fmt(latestHrv.avg) + " ms";
+      $("#recoveryHrvStatus").textContent = String(latestHrv.status || "No HRV status returned").replace(/_/g, " ");
+      $("#recoveryHrvBaseline").textContent = "Weekly avg " + (latestHrv.weekly == null ? "—" : fmt(latestHrv.weekly) + " ms");
+      $("#recoverySleep").textContent = latestSleep.sleep == null ? "—" : secondsToDuration(latestSleep.sleep);
+      $("#recoverySleepScore").textContent = "Sleep score " + (latestSleep.score == null ? "—" : fmt(latestSleep.score));
+      $("#recoverySleepStages").textContent = "Deep " + (latestSleep.deep == null ? "—" : secondsToDuration(latestSleep.deep)) + " · REM " + (latestSleep.rem == null ? "—" : secondsToDuration(latestSleep.rem));
+      const rhr = todayDaily && num(todayDaily.restingHeartRate);
+      const rhr7 = num(todayDaily && todayDaily.lastSevenDaysAvgRestingHeartRate);
+      const stress = num(todayDaily && (todayDaily.avgStress ?? todayDaily.averageStressLevel));
+      $("#recoveryRhr").textContent = rhr == null ? "—" : fmt(rhr) + " bpm";
+      $("#recoveryRhrTrend").textContent = "7-day average " + (rhr7 == null ? "—" : fmt(rhr7) + " bpm");
+      $("#recoveryStress").textContent = stress == null ? "—" : fmt(stress);
+      $("#recoveryStressNote").textContent = "Garmin stress scale 0–100";
+      $("#recoveryDate").textContent = todayDaily && todayDaily.calendarDate ? dateLabel(todayDaily.calendarDate) : dateLabel(end);
+      const bodyLatest = body.slice().sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
+      const bbMax = recursive(bodyLatest, ["maxValue", "bodyBatteryMax", "chargedValue", "max"]);
+      const bbMin = recursive(bodyLatest, ["minValue", "bodyBatteryMin", "min"]);
+      const details = [
+        ["HRV status", latestHrv.status || "Unavailable"],
+        ["Last-night HRV", latestHrv.avg == null ? "Unavailable" : fmt(latestHrv.avg) + " ms"],
+        ["Weekly HRV average", latestHrv.weekly == null ? "Unavailable" : fmt(latestHrv.weekly) + " ms"],
+        ["Sleep duration", latestSleep.sleep == null ? "Unavailable" : secondsToDuration(latestSleep.sleep)],
+        ["Sleep score", latestSleep.score == null ? "Unavailable" : fmt(latestSleep.score)],
+        ["Resting HR", rhr == null ? "Unavailable" : fmt(rhr) + " bpm"],
+        ["Average stress", stress == null ? "Unavailable" : fmt(stress)],
+        ["Body Battery max / min", bbMax == null && bbMin == null ? "Unavailable" : fmt(bbMax) + " / " + fmt(bbMin)]
+      ];
+      $("#recoveryDetails").innerHTML = details.map((item) => '<div class="detail-item"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) + "</strong></div>").join("");
+      renderRecoveryHistory(hrv, sleep, daily);
+      state.recovery = { hrv, sleep, daily, body, latestHrv, latestSleep, rhr, rhr7, stress, bodyMax: num(bbMax), bodyMin: num(bbMin), loadedAt: Date.now() };
+      latestExportRecovery();
+      await loadCoachV2(true);
+    } catch (error) {
+      notify("Recovery trend could not be loaded: " + error.message, "error");
+    } finally {
+      state.loading.delete("recovery");
+      hideBusy();
+    }
+  }
+  function latestExportRecovery() {
+    if (window.RunLabV2Export) window.RunLabV2Export.recovery = state.recovery;
+  }
+  function addSignal(container, label, value, note, kind) {
+    return '<article class="signal-card ' + (kind || "unknown") + '"><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong><small>' + esc(note) + "</small></article>";
+  }
+  async function loadCoachV2(force) {
+    if (!isConnected() || state.loading.has("coach")) return;
+    state.loading.add("coach");
+    try {
+      const rec = state.recovery;
+      const now = today();
+      let daily = rec && rec.daily && rec.daily.find((d) => getDate(d) === now);
+      if (!daily) {
+        try { daily = await call("garmin_get_daily_summary", { date: now }, { force }); } catch (_) {}
+      }
+      const runs = state.activities.length ? state.activities : await searchRuns(dateAdd(now, -13), now, 1);
+      const hrvNow = rec && rec.latestHrv;
+      const sleepNow = rec && rec.latestSleep;
+      const rhr = rec && rec.rhr;
+      const rhr7 = rec && rec.rhr7;
+      const stress = rec && rec.stress;
+      const battery = rec && rec.bodyMax;
+      const signals = [];
+      let score = 50, scored = 0, cautions = [];
+      if (hrvNow && hrvNow.status && hrvNow.status !== "—") {
+        const status = String(hrvNow.status).toUpperCase();
+        if (/BALANCED/.test(status)) { score += 12; signals.push({ title: "HRV status", note: "Garmin reports " + status.toLowerCase().replace(/_/g, " ") + ".", kind: "good" }); }
+        else if (/LOW|UNBALANCED|POOR/.test(status)) { score -= 16; cautions.push("Overnight HRV is reported as " + status.toLowerCase().replace(/_/g, " ") + "."); signals.push({ title: "HRV status", note: "Garmin reports " + status.toLowerCase().replace(/_/g, " ") + ".", kind: "caution" }); }
+        else signals.push({ title: "HRV status", note: status, kind: "unknown" });
+        scored++;
+      } else signals.push({ title: "HRV", note: "No overnight HRV status available.", kind: "unknown" });
+      if (sleepNow && sleepNow.sleep != null) {
+        const hours = sleepNow.sleep / 3600;
+        if (hours >= 7) { score += 9; signals.push({ title: "Sleep", note: fmt(hours, 1) + " hours recorded.", kind: "good" }); }
+        else if (hours < 6) { score -= 13; cautions.push("Sleep duration was below 6 hours."); signals.push({ title: "Sleep", note: fmt(hours, 1) + " hours recorded; below 6 hours.", kind: "caution" }); }
+        else { signals.push({ title: "Sleep", note: fmt(hours, 1) + " hours recorded.", kind: "unknown" }); }
+        scored++;
+      } else signals.push({ title: "Sleep", note: "No sleep duration returned for the latest wake-up date.", kind: "unknown" });
+      if (rhr != null && rhr7 != null) {
+        const delta = rhr - rhr7;
+        if (delta >= 5) { score -= 12; cautions.push("Resting HR is " + fmt(delta) + " bpm above the 7-day average."); signals.push({ title: "Resting HR", note: fmt(rhr) + " bpm, " + fmt(delta) + " above 7-day average.", kind: "caution" }); }
+        else if (delta <= 1) { score += 6; signals.push({ title: "Resting HR", note: fmt(rhr) + " bpm, close to or below 7-day average.", kind: "good" }); }
+        else signals.push({ title: "Resting HR", note: fmt(rhr) + " bpm; " + fmt(delta) + " above 7-day average.", kind: "unknown" });
+        scored++;
+      } else signals.push({ title: "Resting HR", note: "A comparable 7-day average was not returned.", kind: "unknown" });
+      if (stress != null) {
+        if (stress >= 75) { score -= 8; cautions.push("Average daily stress is elevated on Garmin's scale."); signals.push({ title: "Stress", note: "Average " + fmt(stress) + " on Garmin's 0–100 scale.", kind: "caution" }); }
+        else if (stress < 50) { score += 3; signals.push({ title: "Stress", note: "Average " + fmt(stress) + " on Garmin's 0–100 scale.", kind: "good" }); }
+        else signals.push({ title: "Stress", note: "Average " + fmt(stress) + " on Garmin's 0–100 scale.", kind: "unknown" });
+        scored++;
+      } else signals.push({ title: "Stress", note: "No average daily stress value available.", kind: "unknown" });
+      if (battery != null) {
+        if (battery >= 70) { score += 5; signals.push({ title: "Body Battery", note: "Observed maximum " + fmt(battery) + ".", kind: "good" }); }
+        else if (battery < 30) { score -= 7; cautions.push("Body Battery maximum was below 30."); signals.push({ title: "Body Battery", note: "Observed maximum " + fmt(battery) + ".", kind: "caution" }); }
+        else signals.push({ title: "Body Battery", note: "Observed maximum " + fmt(battery) + ".", kind: "unknown" });
+        scored++;
+      } else signals.push({ title: "Body Battery", note: "No Body Battery maximum returned.", kind: "unknown" });
+      const weekStart = dateAdd(now, -6);
+      const recent = runs.filter((a) => getDate(a) >= weekStart && getDate(a) <= now);
+      const recentKm = recent.reduce((s, a) => s + (Number(a.distance) || 0), 0) / 1000;
+      const prior = runs.filter((a) => getDate(a) >= dateAdd(now, -13) && getDate(a) < weekStart);
+      const priorKm = prior.reduce((s, a) => s + (Number(a.distance) || 0), 0) / 1000;
+      if (priorKm > 0 && recentKm > priorKm * 1.35) {
+        score -= 6;
+        cautions.push("Recent 7-day running volume is more than 35% above the previous 7 days.");
+        signals.push({ title: "Running volume", note: fmt(recentKm, 1) + " km vs " + fmt(priorKm, 1) + " km in the preceding week.", kind: "caution" });
+      } else if (recent.length) signals.push({ title: "Running volume", note: fmt(recentKm, 1) + " km across " + recent.length + " sessions in the last 7 days.", kind: "good" });
+      else signals.push({ title: "Running volume", note: "No runs found in the last 7 days.", kind: "unknown" });
+      if (recent.length || prior.length) scored++;
+      score = Math.max(0, Math.min(100, score));
+      let headline = "Signals are mixed";
+      let session = "Easy aerobic or recovery";
+      let detail = "Keep the session controlled. Use conversational effort and reassess how you feel during the warm-up.";
+      if (scored < 2) {
+        headline = "More data needed";
+        session = "Use effort and context";
+        detail = "Too few recovery signals are available for a useful recommendation. Sync your watch and review how you feel before choosing intensity.";
+      } else if (score >= 76 && cautions.length === 0) {
+        headline = "Supportive recovery signals";
+        session = "Planned session may fit";
+        detail = "Several available signals look supportive. Follow your existing plan, warm up progressively, and keep quality work aligned with your current training block.";
+      } else if (score < 50 || cautions.length >= 2) {
+        headline = "Take a conservative day";
+        session = "Recovery or rest";
+        detail = "More than one available signal deserves caution. Consider rest, mobility or a short easy session only if you feel well. Avoid forcing intensity.";
+      } else {
+        headline = "Keep the effort controlled";
+        session = "Easy aerobic run";
+        detail = "Some signals are supportive, but the picture is not fully clear. Favor an easy effort and postpone hard work if warm-up or perceived effort feels unusually difficult.";
+      }
+      $("#coachHeadline").textContent = headline;
+      $("#coachSummary").textContent = "Signal review: " + score + "/100 from " + scored + " evaluated signal groups. " + (cautions.length ? cautions.length + " caution(s) identified." : "No major caution flagged by the available rules.");
+      $("#coachGauge").querySelector("strong").textContent = scored < 2 ? "—" : String(score);
+      $("#coachSignals").innerHTML = signals.map((s) => addSignal(null, s.title, s.kind === "good" ? "Supportive" : s.kind === "caution" ? "Caution" : "Info", s.note, s.kind)).join("");
+      $("#coachRecommendation").innerHTML = '<span class="recommendation-tag">SUGGESTED FOCUS</span><h3>' + esc(session) + '</h3><p>' + esc(detail) + "</p>";
+      const evidence = signals.map((s) => '<div class="evidence-item ' + s.kind + '"><i></i><span><strong>' + esc(s.title) + ":</strong> " + esc(s.note) + "</span></div>");
+      if (!cautions.length) evidence.push('<div class="evidence-item"><i></i><span>These are observed signals only. No Garmin Training Readiness score is exposed by this Personal API.</span></div>');
+      $("#coachEvidence").innerHTML = evidence.join("");
+      state.coach = { score, scored, headline, session, detail, signals, cautions, recentKm, priorKm };
+    } catch (error) {
+      notify("Coach signal review failed: " + error.message, "error");
+    } finally { state.loading.delete("coach"); }
+  }
+
+  function planWeekDates() { return Array.from({ length: 7 }, (_, i) => dateAdd(state.selectedPlanWeek, i)); }
+  function workoutClass(type) {
+    if (/interval|tempo|hill/i.test(type)) return "quality";
+    if (/rest/i.test(type)) return "rest";
+    return "";
+  }
+  function sessionsForWeek() {
+    const dates = planWeekDates();
+    return state.plan.filter((item) => dates.includes(item.date)).sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function renderTrainingPlan() {
+    const dates = planWeekDates();
+    $("#trainingWeekLabel").textContent = dateLabel(dates[0]) + " — " + dateLabel(dates[6]);
+    const weekly = sessionsForWeek();
+    const total = weekly.reduce((sum, s) => sum + (Number(s.distance) || 0), 0);
+    $("#trainingWeekMileage").textContent = fmt(total, 1) + " km planned";
+    $("#trainingWeekSummary").textContent = weekly.length + " planned sessions · " + weekly.filter((s) => s.done).length + " completed";
+    $("#trainingCalendar").innerHTML = dates.map((date) => {
+      const d = new Date(date + "T12:00:00+07:00");
+      const sessions = state.plan.filter((item) => item.date === date);
+      return '<div class="calendar-day ' + (date === today() ? "today " : "") + (sessions.length ? "selected" : "") + '">' +
+        '<div class="calendar-day-head"><span>' + esc(new Intl.DateTimeFormat("en", { weekday: "short" }).format(d)) + '</span><strong>' + d.getDate() + "</strong></div>" +
+        (sessions.length ? sessions.map((s) => '<div class="calendar-session ' + workoutClass(s.type) + '" data-plan-id="' + esc(s.id) + '"><strong>' + esc(s.type) + (s.done ? " ✓" : "") + '</strong><small>' + (s.distance ? fmt(s.distance, 1) + " km" : s.duration ? fmt(s.duration) + " min" : "Planned") + "</small></div>").join("") : '<div class="calendar-add" data-plan-date="' + date + '">＋ Plan</div>') +
+        "</div>";
+    }).join("");
+    $("#planSessionCount").textContent = weekly.length + " sessions";
+    $("#planSessionList").innerHTML = weekly.length ? weekly.map((s) =>
+      '<div class="plan-session"><div class="plan-session-date">' + esc(dateLabel(s.date, { weekday: "short", day: "2-digit", month: "short" })) + '</div><div class="plan-session-main"><strong>' + esc(s.type) + (s.done ? " · Completed" : "") + '</strong><small>' + esc([s.distance ? fmt(s.distance, 1) + " km" : "", s.duration ? fmt(s.duration) + " min" : "", s.notes || ""].filter(Boolean).join(" · ") || "No additional notes") + '</small></div><div class="plan-session-actions"><button class="small-action" type="button" data-toggle-plan="' + esc(s.id) + '">' + (s.done ? "Undo" : "Done") + '</button><button class="small-action" type="button" data-delete-plan="' + esc(s.id) + '">×</button></div></div>'
+    ).join("") : empty("No planned sessions for this week. Add a session above.");
+  }
+  function addPlanSession(event) {
+    event.preventDefault();
+    const date = $("#planDate").value;
+    if (!date) { notify("Choose a date for this session.", "error"); return; }
+    const item = {
+      id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 7),
+      date, type: $("#planType").value,
+      distance: num($("#planDistance").value),
+      duration: num($("#planDuration").value),
+      notes: $("#planNotes").value.trim(),
+      done: false
+    };
+    state.plan.push(item);
+    state.plan.sort((a, b) => a.date.localeCompare(b.date));
+    writeLocal("runlab_training_plan_v1", state.plan);
+    state.selectedPlanWeek = mondayOf(date);
+    $("#planForm").reset();
+    $("#planDate").value = date;
+    renderTrainingPlan();
+    notify("Training session saved on this device.", "success");
+  }
+  function loadRaceForm() {
+    if (!state.race) return;
+    $("#raceName").value = state.race.name || "";
+    $("#raceDate").value = state.race.date || "";
+    $("#raceDistance").value = String(state.race.distance || 42195);
+    $("#raceTarget").value = state.race.target || "";
+    renderRace();
+  }
+  function parseTime(value) {
+    if (!value) return null;
+    const match = String(value).trim().match(/^(\d{1,2}):([0-5]\d):([0-5]\d)$/);
+    if (!match) return null;
+    return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  }
+  function formatPace(secondsPerKm) {
+    if (!Number.isFinite(secondsPerKm) || secondsPerKm <= 0) return "—:—";
+    const n = Math.round(secondsPerKm);
+    return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  }
+  function renderRace() {
+    const race = state.race;
+    if (!race) {
+      $("#raceCountdown").textContent = "Choose your next race.";
+      $("#raceCountdownText").textContent = "Add an event date to start your countdown.";
+      $("#racePace").textContent = "—:—";
+      $("#raceGoalDetails").textContent = "Set a finish-time goal to calculate target pace.";
+      return;
+    }
+    const distance = Number(race.distance);
+    const raceDays = race.date ? Math.ceil((new Date(race.date + "T12:00:00+07:00") - new Date(today() + "T12:00:00+07:00")) / 86400000) : null;
+    $("#raceCountdown").textContent = race.name || "Your next race";
+    $("#raceCountdownText").textContent = raceDays === null ? "Race date not set." : raceDays < 0 ? "This race date has passed." : raceDays === 0 ? "Race day is today. Good luck!" : raceDays + " days to race day · " + dateLabel(race.date, { weekday: "long", year: "numeric" });
+    const targetSeconds = parseTime(race.target);
+    const targetPace = targetSeconds && distance ? targetSeconds / (distance / 1000) : null;
+    $("#racePace").textContent = targetPace ? formatPace(targetPace) : "—:—";
+    $("#raceGoalDetails").textContent = targetPace ? "Goal finish " + race.target + " over " + fmt(distance / 1000, 2) + " km · average target pace " + formatPace(targetPace) + " min/km." : "Enter a target finish time in HH:MM:SS.";
+    renderChecklist();
+  }
+  function saveRace(event) {
+    event.preventDefault();
+    state.race = {
+      name: $("#raceName").value.trim(),
+      date: $("#raceDate").value,
+      distance: Number($("#raceDistance").value),
+      target: $("#raceTarget").value.trim()
+    };
+    if (state.race.target && !parseTime(state.race.target)) { notify("Use target time format HH:MM:SS.", "error"); return; }
+    writeLocal("runlab_race_goal_v1", state.race);
+    renderRace();
+    notify("Race goal saved on this device.", "success");
+  }
+  function calculatePrediction() {
+    const pbDistance = Number($("#pbDistance").value);
+    const pbSeconds = parseTime($("#pbTime").value);
+    if (!pbSeconds) { notify("Enter a PB time using HH:MM:SS.", "error"); return; }
+    if (!state.race) { notify("Save a race goal first.", "error"); return; }
+    const targetMeters = Number(state.race.distance);
+    // Riegel equivalency: T2 = T1 × (D2 / D1)^1.06. It is a model, not a promise.
+    const predicted = pbSeconds * Math.pow(targetMeters / pbDistance, 1.06);
+    const raceDistanceKm = targetMeters / 1000;
+    $("#racePrediction").textContent = "Riegel-equivalent estimate: " + secondsToDuration(predicted) + " (" + formatPace(predicted / raceDistanceKm) + " min/km). Based on your manually entered " + fmt(pbDistance / 1000, 2) + " km PB. This is a simple distance-equivalency model, not a race prediction or guarantee.";
+  }
+  const CHECK_ITEMS = [
+    "Consistent easy mileage block",
+    "Long runs progressed gradually",
+    "Race-specific pace practice",
+    "Fueling plan rehearsed",
+    "Race shoes and kit tested",
+    "Taper and recovery planned"
+  ];
+  function renderChecklist() {
+    $("#raceChecklist").innerHTML = CHECK_ITEMS.map((label, i) =>
+      '<label class="checklist-item"><input type="checkbox" data-race-check="' + i + '" ' + (state.checklist[i] ? "checked" : "") + '> <span>' + esc(label) + "</span></label>"
+    ).join("");
+  }
+  function detailObject(value) {
+    if (Array.isArray(value)) return value[0] || {};
+    return value && typeof value === "object" ? value : {};
+  }
+  function routeSvg(fit) {
+    const table = recursive(fit, ["records"], 0);
+    if (!table || !Array.isArray(table.columns) || !Array.isArray(table.rows)) return "";
+    const latIndex = table.columns.indexOf("lat"), lonIndex = table.columns.indexOf("lon");
+    if (latIndex < 0 || lonIndex < 0) return "";
+    const points = table.rows.map((row) => ({ lat: Number(row[latIndex]), lon: Number(row[lonIndex]) })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+    if (points.length < 3) return "";
+    const minLat = Math.min(...points.map((p) => p.lat)), maxLat = Math.max(...points.map((p) => p.lat));
+    const minLon = Math.min(...points.map((p) => p.lon)), maxLon = Math.max(...points.map((p) => p.lon));
+    const dx = maxLon - minLon || 1, dy = maxLat - minLat || 1;
+    const coords = points.map((p) => (18 + (p.lon - minLon) / dx * 564).toFixed(1) + "," + (180 - (p.lat - minLat) / dy * 145).toFixed(1)).join(" ");
+    return '<div class="route-wrap"><p class="eyebrow">GPS ROUTE · ' + points.length + " SAMPLED POINTS</p><svg viewBox=\"0 0 600 200\" role=\"img\" aria-label=\"Activity GPS route\"><polyline points=\"" + coords + "\" fill=\"none\" stroke=\"#b8e36a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"" + coords.split(" ")[0].split(",")[0] + "\" cy=\"" + coords.split(" ")[0].split(",")[1] + "\" r=\"5\" fill=\"#ff7b39\"/></svg></div>';
+  }
+  async function openActivity(activityIdValue) {
+    const id = Number(activityIdValue);
+    if (!Number.isFinite(id) || id <= 0) return;
+    $("#activityDetailModal").hidden = false;
+    $("#activityDetailTitle").textContent = "Loading activity…";
+    $("#activityDetailSubtitle").textContent = "Activity ID " + id;
+    $("#activityDetailBody").innerHTML = '<div class="empty-state">Fetching activity summary and FIT splits…</div>';
+    showBusy("Loading activity detail…");
+    try {
+      const results = await Promise.allSettled([
+        call("garmin_get_activity", { activityId: id }, { force: true }),
+        call("garmin_get_activity_fit", { activityId: id, includeRecords: true, maxRecords: 300, splitDistanceMeters: 1000 }, { force: true })
+      ]);
+      const detail = results[0].status === "fulfilled" ? detailObject(results[0].value) : {};
+      const fit = results[1].status === "fulfilled" ? detailObject(results[1].value) : {};
+      if (results[0].status === "rejected" && results[1].status === "rejected") throw results[0].reason;
+      const activity = detail.activity || detail;
+      const title = activity.activityName || recursive(detail, ["activityName"]) || "Running activity";
+      const date = activity.startTimeLocal || activity.startTimeGMT || "";
+      const distance = num(activity.distance);
+      const duration = num(activity.duration);
+      const avgSpeed = num(activity.averageSpeed);
+      const avgHr = num(activity.averageHR);
+      const splits = recursive(fit, ["distanceSplits"], 0) || [];
+      const rows = Array.isArray(splits) ? splits : [];
+      const route = routeSvg(fit);
+      const kpis = [
+        ["DISTANCE", distance == null ? "—" : km(distance, 2) + " km"],
+        ["DURATION", secondsToDuration(duration)],
+        ["AVG PACE", pace(avgSpeed) + " /km"],
+        ["AVG HR", avgHr == null ? "—" : fmt(avgHr) + " bpm"],
+        ["ELEVATION", num(activity.elevationGain) == null ? "—" : fmt(activity.elevationGain) + " m"],
+        ["CALORIES", num(activity.calories) == null ? "—" : fmt(activity.calories) + " kcal"],
+        ["TRAINING LOAD", num(activity.activityTrainingLoad) == null ? "—" : fmt(activity.activityTrainingLoad)],
+        ["AEROBIC EFFECT", num(activity.aerobicTrainingEffect) == null ? "—" : fmt(activity.aerobicTrainingEffect, 1)]
+      ];
+      const splitTable = rows.length ? '<div class="table-scroll"><table class="split-table"><thead><tr><th>KM</th><th>Distance</th><th>Time</th><th>Pace</th><th>Avg HR</th><th>Ascent</th></tr></thead><tbody>' + rows.map((s) =>
+        "<tr><td>" + esc(s.split) + "</td><td>" + esc(km(s.distanceMeters, 2)) + " km</td><td>" + esc(secondsToDuration(s.seconds)) + "</td><td>" + esc(s.pacePerKm || "—") + "</td><td>" + esc(s.avgHeartRate == null ? "—" : fmt(s.avgHeartRate)) + "</td><td>" + esc(s.ascentMeters == null ? "—" : fmt(s.ascentMeters) + " m") + "</td></tr>"
+      ).join("") + "</tbody></table></div>" : empty("No per-kilometre FIT splits were returned for this activity.");
+      $("#activityDetailTitle").textContent = title;
+      $("#activityDetailSubtitle").textContent = date ? dateLabel(String(date).slice(0, 10), { day: "2-digit", month: "long", year: "numeric" }) + " · " + id : "Activity ID " + id;
+      $("#activityDetailBody").innerHTML = '<div class="detail-kpis">' + kpis.map((item) => '<div class="detail-kpi"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) + "</strong></div>").join("") + "</div>" +
+        (route || "") + '<div class="panel-heading" style="margin-top:20px"><div><p class="eyebrow">PER-KILOMETRE ANALYSIS</p><h2>Splits</h2></div><span class="section-meta">' + rows.length + " splits</span></div>" + splitTable +
+        (results[0].status === "rejected" ? '<p class="fine-print">Activity summary unavailable: ' + esc(results[0].reason.message) + "</p>" : "") +
+        (results[1].status === "rejected" ? '<p class="fine-print">FIT data unavailable: ' + esc(results[1].reason.message) + "</p>" : "");
+    } catch (error) {
+      $("#activityDetailBody").innerHTML = empty("Could not load this activity: " + error.message);
+    } finally { hideBusy(); }
+  }
+  function closeActivity() { $("#activityDetailModal").hidden = true; }
+  async function loadDashboardInsights() {
+    if (!isConnected()) return;
+    try {
+      const end = today(), start = dateAdd(end, -13);
+      const [activitiesResult, dailyResult] = await Promise.allSettled([
+        searchRuns(start, end, 1),
+        call("garmin_get_daily_summary", { date: end })
+      ]);
+      if (activitiesResult.status === "fulfilled") {
+        state.activities = activitiesResult.value;
+        renderActivitiesList($("#recentRuns"), state.activities.slice(0, 5), "No running sessions found in the last 14 days.");
+        const groups = weekGroups(state.activities.filter((a) => getDate(a) >= dateAdd(end, -6)));
+        const total = groups.reduce((s, g) => s + g.distance, 0);
+        $("#weekMileage").textContent = fmt(total, 1) + " km";
+        $("#weekRunCount").textContent = state.activities.filter((a) => getDate(a) >= dateAdd(end, -6)).length + " runs";
+        $("#weeklyChart").innerHTML = svgBars(Array.from({ length: 7 }, (_, i) => {
+          const date = dateAdd(end, i - 6);
+          const distance = state.activities.filter((a) => getDate(a) === date).reduce((s, a) => s + (Number(a.distance) || 0), 0) / 1000;
+          return { label: dateLabel(date), shortLabel: new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "Asia/Jakarta" }).format(new Date(date + "T12:00:00+07:00")), value: distance, highlight: date === end };
+        }));
+        $("#activityNavCount").textContent = String(state.activities.length);
+      }
+      if (dailyResult.status === "fulfilled" && dailyResult.value) {
+        state.daily = dailyResult.value;
+        const d = dailyResult.value;
+        const steps = num(d.totalSteps) ?? num(d.steps);
+        const distance = num(d.totalDistanceMeters) ?? num(d.distanceMeters);
+        const rhr = num(d.restingHeartRate);
+        const calories = num(d.activeKilocalories) ?? num(d.activeCalories);
+        if (steps !== null) $("#metricSteps").textContent = fmt(steps);
+        if (distance !== null) $("#metricDistance").textContent = km(distance, 2);
+        if (rhr !== null) $("#metricRhr").textContent = fmt(rhr);
+        if (calories !== null) $("#metricCalories").textContent = fmt(calories);
+        const stress = num(d.averageStressLevel) ?? num(d.avgStress);
+        $("#heroCaption").textContent = (rhr !== null ? "Resting HR " + fmt(rhr) + " bpm" : "Daily summary available") + (stress !== null ? " · average stress " + fmt(stress) : "") + ". Keep consistency ahead of intensity.";
+      } else {
+        const summaries = await call("garmin_get_daily_summaries", { startDate: dateAdd(end, -7), endDate: end, detail: "summary", period: "day" }).catch(() => []);
+        const rows = arrayOf(summaries);
+        const latest = rows.sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
+        if (latest) {
+          state.daily = latest;
+          const distance = num(latest.distanceMeters), steps = num(latest.steps), rhr = num(latest.restingHeartRate), calories = num(latest.activeCalories);
+          if (steps !== null) $("#metricSteps").textContent = fmt(steps);
+          if (distance !== null) $("#metricDistance").textContent = km(distance, 2);
+          if (rhr !== null) $("#metricRhr").textContent = fmt(rhr);
+          if (calories !== null) $("#metricCalories").textContent = fmt(calories);
+          $("#dailyDataDate").textContent = "Latest synced · " + dateLabel(latest.calendarDate);
+        }
+      }
+      await loadCoachV2(false);
+    } catch (_) {}
+  }
+  function showV2View(view) {
+    if (!isConnected()) return;
+    if (view === "performance" && !state.performance) loadPerformance(false);
+    if (view === "recovery" && (!state.recovery || Date.now() - state.recovery.loadedAt > CACHE_TTL)) loadRecoveryV2(false);
+    if (view === "coach") {
+      if (!state.recovery) loadRecoveryV2(false);
+      else loadCoachV2(false);
+    }
+    if (view === "training") renderTrainingPlan();
+    if (view === "race") renderRace();
+  }
+  function bind() {
+    document.addEventListener("click", (event) => {
+      const nav = event.target.closest("[data-view-target]");
+      if (nav) {
+        const view = nav.getAttribute("data-view-target");
+        setTimeout(() => showV2View(view), 80);
+      }
+      const activity = event.target.closest("[data-activity-id]");
+      if (activity) openActivity(activity.getAttribute("data-activity-id"));
+      if (event.target.closest("[data-close-detail]")) closeActivity();
+      const planDone = event.target.closest("[data-toggle-plan]");
+      if (planDone) {
+        const item = state.plan.find((s) => s.id === planDone.getAttribute("data-toggle-plan"));
+        if (item) { item.done = !item.done; writeLocal("runlab_training_plan_v1", state.plan); renderTrainingPlan(); }
+      }
+      const planDelete = event.target.closest("[data-delete-plan]");
+      if (planDelete) {
+        state.plan = state.plan.filter((s) => s.id !== planDelete.getAttribute("data-delete-plan"));
+        writeLocal("runlab_training_plan_v1", state.plan); renderTrainingPlan();
+      }
+      const addDate = event.target.closest("[data-plan-date]");
+      if (addDate) { $("#planDate").value = addDate.getAttribute("data-plan-date"); $("#planDate").focus(); }
+      const prompt = event.target.closest("[data-coach-prompt]");
+      if (prompt) {
+        const value = prompt.getAttribute("data-coach-prompt");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(value).then(() => notify("Coach prompt copied. Paste it into your AI assistant.", "success")).catch(() => notify(value, "success"));
+        } else notify(value, "success");
+      }
+    });
+    document.addEventListener("change", (event) => {
+      const check = event.target.closest("[data-race-check]");
+      if (check) {
+        state.checklist[check.getAttribute("data-race-check")] = check.checked;
+        writeLocal("runlab_race_checklist_v1", state.checklist);
+      }
+    });
+    $("#performanceRefresh").addEventListener("click", () => loadPerformance(true));
+    $("#performanceRange").addEventListener("change", () => loadPerformance(true));
+    $("#coachRefresh").addEventListener("click", async () => {
+      state.recovery = null;
+      await loadRecoveryV2(true);
+    });
+    $("#planForm").addEventListener("submit", addPlanSession);
+    $("#planPrevWeek").addEventListener("click", () => { state.selectedPlanWeek = dateAdd(state.selectedPlanWeek, -7); renderTrainingPlan(); });
+    $("#planNextWeek").addEventListener("click", () => { state.selectedPlanWeek = dateAdd(state.selectedPlanWeek, 7); renderTrainingPlan(); });
+    $("#planToday").addEventListener("click", () => { state.selectedPlanWeek = mondayOf(today()); renderTrainingPlan(); });
+    $("#raceForm").addEventListener("submit", saveRace);
+    $("#calculatePrediction").addEventListener("click", calculatePrediction);
+    $("#recoveryRefresh").addEventListener("click", () => loadRecoveryV2(true));
+    $("#refreshButton").addEventListener("click", () => { cache.clear(); setTimeout(loadDashboardInsights, 250); });
+    $("#overviewRefresh").addEventListener("click", () => { cache.clear(); setTimeout(loadDashboardInsights, 250); });
+    $("#searchActivities").addEventListener("click", () => setTimeout(() => {
+      const from = $("#activityStart").value || dateAdd(today(), -29);
+      const to = $("#activityEnd").value || today();
+      const sport = $("#activitySport").value;
+      call("garmin_search_activities", { startDate: from, endDate: to, activityType: sport || undefined, start: 0, limit: 100, sortOrder: "desc", detail: "summary" }, { force: true })
+        .then((data) => renderActivitiesList($("#activityResults"), normalizeActivities(data), "No activities found."))
+        .catch(() => {});
+    }, 300));
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeActivity(); });
+    $("#planDate").value = today();
+  }
+  async function init() {
+    bind();
+    renderTrainingPlan();
+    loadRaceForm();
+    if (!isConnected()) return;
+    // Let the original app restore/refresh its OAuth session first.
+    setTimeout(async () => {
+      if (!isConnected()) return;
+      await loadDashboardInsights();
+    }, 700);
+  }
+  document.addEventListener("DOMContentLoaded", init);
+})();

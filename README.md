@@ -287,6 +287,8 @@ RunLab connects to the Worker using OAuth 2.1 Authorization Code + PKCE and call
 - Android: open the app URL in Chrome and choose *Install app* (or *Add to Home screen*).
 - iPhone/iPad: open the app URL in Safari, tap *Share*, then *Add to Home Screen*.
 
+The RunLab V2 PWA includes an overview, activity search and detail (including FIT splits and sampled GPS route when Garmin provides it), performance trends, HR-zone distribution, activity training-load summaries, recovery history, a transparent rule-based coach signal review, a device-local training calendar, and a race pace/countdown center. Planned sessions and race goals remain local to the browser because Garmin Personal API access is read-only. The coach signal review is a transparent heuristic, not Garmin Training Readiness or a medical assessment; race equivalency uses the Riegel formula as an estimate, not a guarantee.
+
 The app stores its OAuth access/refresh token in this browser's local storage to keep the device connected. Use the Connection page to remove that local session on a shared device. The Garmin Personal API key remains a Cloudflare Worker Secret.
 
 ## Connecting a client
