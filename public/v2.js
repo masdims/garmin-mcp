@@ -827,6 +827,9 @@
   }
 
   function showV2View(view) {
+    // Training plans and race goals are local-first and must work without Garmin OAuth.
+    if (view === "training") renderTrainingPlan();
+    if (view === "race") renderRace();
     if (!isConnected()) return;
     if (view === "activities") {
       if (!$("#activityStart").value) $("#activityStart").value = dateAdd(today(), -29);
@@ -839,8 +842,6 @@
       if (!state.recovery) loadRecoveryV2(false);
       else loadCoachV2(false);
     }
-    if (view === "training") renderTrainingPlan();
-    if (view === "race") renderRace();
   }
   function bind() {
     document.addEventListener("click", (event) => {
@@ -903,12 +904,16 @@
     bind();
     renderTrainingPlan();
     loadRaceForm();
-    if (!isConnected()) return;
-    // Let the original app restore/refresh its OAuth session first.
-    setTimeout(async () => {
-      if (!isConnected()) return;
-      await loadDashboardInsights();
-    }, 700);
+    if (isConnected()) {
+      // The main app restores OAuth asynchronously; this event avoids racing that refresh.
+      window.addEventListener("runlab:session-restored", () => {
+        if (isConnected()) loadDashboardInsights();
+      }, { once: true });
+      // A fresh token may already be stored; this is a safe, short fallback.
+      setTimeout(() => {
+        if (isConnected() && !state.daily) loadDashboardInsights();
+      }, 1200);
+    }
   }
   document.addEventListener("DOMContentLoaded", init);
 })();

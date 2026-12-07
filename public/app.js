@@ -698,15 +698,17 @@
     var stored = getStoredTokens();
     updateConnectionUI(!!stored);
     if (stored) {
-      setLoading(true, "Restoring Garmin session…", "Checking your secure access token");
-      try {
-        await refreshAccessToken(false);
-        // The RunLab V2 bridge refreshes the dashboard after token restoration.
-      } catch (error) {
+      // Keep local-only RunLab features usable while an expired OAuth session refreshes.
+      // A still-valid access token does not need a blocking full-screen overlay.
+      setLoading(false);
+      refreshAccessToken(false).then(function () {
+        window.dispatchEvent(new Event("runlab:session-restored"));
+      }).catch(function (error) {
         clearTokens();
         setLoading(false);
-        setAlert("Your stored Garmin session could not be restored: " + error.message + ". Connect again to continue.");
-      }
+        setAlert("Your stored Garmin session could not be restored: " + error.message + ". Connect Garmin again to use Garmin data.");
+        window.dispatchEvent(new Event("runlab:session-restore-failed"));
+      });
     }
   }
   document.addEventListener("DOMContentLoaded", init);
