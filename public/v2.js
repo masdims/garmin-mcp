@@ -744,61 +744,158 @@
     } finally { hideBusy(); }
   }
   function closeActivity() { $("#activityDetailModal").hidden = true; }
-  async function loadDashboardInsights() {
-    if (!isConnected()) return;
+  async function loadDashboardInsights(force) {
+    if (!isConnected() || state.loading.has("dashboard")) return;
+    state.loading.add("dashboard");
+
+    const refreshButtons = [$("#refreshButton"), $("#overviewRefresh")].filter(Boolean);
+    const previousLabels = refreshButtons.map((button) => button.innerHTML);
+    refreshButtons.forEach((button) => {
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      if (button.id === "overviewRefresh") button.innerHTML = "↻ <span>Refreshing…</span>";
+      else button.title = "Refreshing Garmin data…";
+    });
+
     try {
-      const end = today(), start = dateAdd(end, -13);
-      const [activitiesResult, dailyResult] = await Promise.allSettled([
-        searchRuns(start, end, 1),
-        call("garmin_get_daily_summary", { date: end })
+      const end = today();
+      const start = dateAdd(end, -13);
+      const [historyResult, todayResult, dailyResult] = await Promise.allSettled([
+        call("garmin_search_activities", {
+          startDate: start,
+          endDate: end,
+          activityType: "running",
+          start: 0,
+          limit: 100,
+          sortOrder: "desc",
+          detail: "summary"
+        }, { force: !!force }),
+        // Query today independently so the daily running card does not depend on
+        // pagination or on whether the 14-day history request succeeds.
+        call("garmin_search_activities", {
+          startDate: end,
+          endDate: end,
+          activityType: "running",
+          start: 0,
+          limit: 100,
+          sortOrder: "desc",
+          detail: "summary"
+        }, { force: !!force }),
+        call("garmin_get_daily_summary", { date: end }, { force: !!force })
       ]);
-      if (activitiesResult.status === "fulfilled") {
-        state.activities = activitiesResult.value;
+
+      let historyActivities = historyResult.status === "fulfilled"
+        ? normalizeActivities(historyResult.value)
+        : [];
+      let todayActivities = todayResult.status === "fulfilled"
+        ? normalizeActivities(todayResult.value)
+        : [];
+
+      if (todayResult.status === "fulfilled") {
+        const todayRows = todayActivities.filter((activity) => getDate(activity) === end);
+        const todayRunningMeters = todayRows.reduce((sum, activity) => sum + (Number(activity.distance) || 0), 0);
+        $("#metricRunDistance").textContent = fmt(todayRunningMeters / 1000, 2);
+      } else {
+        $("#metricRunDistance").textContent = "—";
+        console.error("[RunLab] Could not load today's running activities:", todayResult.reason);
+      }
+
+      if (historyResult.status === "fulfilled") {
+        state.activities = historyActivities;
         renderActivitiesList($("#recentRuns"), state.activities.slice(0, 5), "No running sessions found in the last 14 days.");
-        const groups = weekGroups(state.activities.filter((a) => getDate(a) >= dateAdd(end, -6)));
-        const total = groups.reduce((s, g) => s + g.distance, 0);
+        const weekActivities = state.activities.filter((activity) => getDate(activity) >= dateAdd(end, -6) && getDate(activity) <= end);
+        const groups = weekGroups(weekActivities);
+        const total = groups.reduce((sum, group) => sum + group.distance, 0);
         $("#weekMileage").textContent = fmt(total, 1) + " km";
-        $("#weekRunCount").textContent = state.activities.filter((a) => getDate(a) >= dateAdd(end, -6)).length + " runs";
+        $("#weekRunCount").textContent = weekActivities.length + " runs";
         $("#weeklyChart").innerHTML = svgBars(Array.from({ length: 7 }, (_, i) => {
           const date = dateAdd(end, i - 6);
-          const distance = state.activities.filter((a) => getDate(a) === date).reduce((s, a) => s + (Number(a.distance) || 0), 0) / 1000;
-          return { label: dateLabel(date), shortLabel: new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "Asia/Jakarta" }).format(new Date(date + "T12:00:00+07:00")), value: distance, highlight: date === end };
+          const distance = state.activities
+            .filter((activity) => getDate(activity) === date)
+            .reduce((sum, activity) => sum + (Number(activity.distance) || 0), 0) / 1000;
+          return {
+            label: dateLabel(date),
+            shortLabel: new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "Asia/Jakarta" }).format(new Date(date + "T12:00:00+07:00")),
+            value: distance,
+            highlight: date === end
+          };
         }));
-        const todayRunning = state.activities
-          .filter((activity) => getDate(activity) === end)
-          .reduce((sum, activity) => sum + (Number(activity.distance) || 0), 0);
-        $("#metricRunDistance").textContent = fmt(todayRunning / 1000, 2);
         $("#activityNavCount").textContent = String(state.activities.length);
+      } else {
+        console.error("[RunLab] Could not load 14-day running history:", historyResult.reason);
       }
+
       if (dailyResult.status === "fulfilled" && dailyResult.value) {
         state.daily = dailyResult.value;
-        const d = dailyResult.value;
-        const steps = num(d.totalSteps) ?? num(d.steps);
-        const distance = num(d.totalDistanceMeters) ?? num(d.distanceMeters);
-        const rhr = num(d.restingHeartRate);
-        const calories = num(d.activeKilocalories) ?? num(d.activeCalories);
+        const daily = dailyResult.value;
+        const steps = num(daily.totalSteps) ?? num(daily.steps);
+        const movementDistance = num(daily.totalDistanceMeters) ?? num(daily.distanceMeters);
+        const restingHeartRate = num(daily.restingHeartRate);
+        const activeCalories = num(daily.activeKilocalories) ?? num(daily.activeCalories);
+
         if (steps !== null) $("#metricSteps").textContent = fmt(steps);
-        if (distance !== null) $("#metricMovement").textContent = km(distance, 2);
-        if (rhr !== null) $("#metricRhr").textContent = fmt(rhr);
-        if (calories !== null) $("#metricCalories").textContent = fmt(calories);
-        const stress = num(d.averageStressLevel) ?? num(d.avgStress);
-        $("#heroCaption").textContent = (rhr !== null ? "Resting HR " + fmt(rhr) + " bpm" : "Daily summary available") + (stress !== null ? " · average stress " + fmt(stress) : "") + ". Keep consistency ahead of intensity.";
+        if (movementDistance !== null) $("#metricMovement").textContent = km(movementDistance, 2);
+        if (restingHeartRate !== null) $("#metricRhr").textContent = fmt(restingHeartRate);
+        if (activeCalories !== null) $("#metricCalories").textContent = fmt(activeCalories);
+
+        const stress = num(daily.averageStressLevel) ?? num(daily.avgStress);
+        $("#heroCaption").textContent =
+          (restingHeartRate !== null ? "Resting HR " + fmt(restingHeartRate) + " bpm" : "Daily summary available") +
+          (stress !== null ? " · average stress " + fmt(stress) : "") +
+          ". Keep consistency ahead of intensity.";
+        $("#dailyDataDate").textContent = "Garmin daily summary · " + dateLabel(end);
       } else {
-        const summaries = await call("garmin_get_daily_summaries", { startDate: dateAdd(end, -7), endDate: end, detail: "summary", period: "day" }).catch(() => []);
-        const rows = arrayOf(summaries);
-        const latest = rows.sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
-        if (latest) {
-          state.daily = latest;
-          const distance = num(latest.distanceMeters), steps = num(latest.steps), rhr = num(latest.restingHeartRate), calories = num(latest.activeCalories);
-          if (steps !== null) $("#metricSteps").textContent = fmt(steps);
-          if (distance !== null) $("#metricMovement").textContent = km(distance, 2);
-          if (rhr !== null) $("#metricRhr").textContent = fmt(rhr);
-          if (calories !== null) $("#metricCalories").textContent = fmt(calories);
-          $("#dailyDataDate").textContent = "Latest synced · " + dateLabel(latest.calendarDate);
+        // Still try the history endpoint if the single-day summary is temporarily unavailable.
+        const summariesResult = await Promise.resolve().then(() =>
+          call("garmin_get_daily_summaries", {
+            startDate: end,
+            endDate: end,
+            detail: "summary",
+            period: "day"
+          }, { force: !!force })
+        ).then((value) => ({ status: "fulfilled", value })).catch((reason) => ({ status: "rejected", reason }));
+
+        if (summariesResult.status === "fulfilled") {
+          const rows = arrayOf(summariesResult.value, ["dailySummaries", "data"]);
+          const latest = rows.find((row) => getDate(row) === end) || rows[0];
+          if (latest) {
+            state.daily = latest;
+            const steps = num(latest.totalSteps) ?? num(latest.steps);
+            const movementDistance = num(latest.totalDistanceMeters) ?? num(latest.distanceMeters);
+            const restingHeartRate = num(latest.restingHeartRate);
+            const activeCalories = num(latest.activeKilocalories) ?? num(latest.activeCalories);
+            if (steps !== null) $("#metricSteps").textContent = fmt(steps);
+            if (movementDistance !== null) $("#metricMovement").textContent = km(movementDistance, 2);
+            if (restingHeartRate !== null) $("#metricRhr").textContent = fmt(restingHeartRate);
+            if (activeCalories !== null) $("#metricCalories").textContent = fmt(activeCalories);
+            $("#dailyDataDate").textContent = "Garmin daily summary · " + dateLabel(end);
+          }
+        } else {
+          console.error("[RunLab] Could not load Garmin daily summary:", dailyResult.reason);
         }
       }
-      await loadCoachV2(false);
-    } catch (_) {}
+
+      if (historyResult.status === "fulfilled" && todayResult.status === "fulfilled" && dailyResult.status === "fulfilled") {
+        notify(force ? "Garmin overview refreshed successfully." : "Garmin overview synced.", "success");
+      } else if (todayResult.status === "fulfilled") {
+        notify("Today's running distance updated. Some other overview data could not be refreshed.", "error");
+      } else {
+        notify("Could not refresh today's running distance. Open Connection or retry in a moment.", "error");
+      }
+
+      if (state.recovery) loadCoachV2(false);
+    } catch (error) {
+      console.error("[RunLab] Overview refresh failed:", error);
+      notify("Overview refresh failed: " + error.message, "error");
+    } finally {
+      refreshButtons.forEach((button, index) => {
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+        if (button.id === "overviewRefresh") button.innerHTML = previousLabels[index];
+        else button.title = "Refresh data";
+      });
+      state.loading.delete("dashboard");
+    }
   }
   async function searchActivityPage(force) {
     if (!isConnected()) return;
@@ -898,8 +995,8 @@
     $("#raceForm").addEventListener("submit", saveRace);
     $("#calculatePrediction").addEventListener("click", calculatePrediction);
     $("#recoveryRefresh").addEventListener("click", () => loadRecoveryV2(true));
-    $("#refreshButton").addEventListener("click", () => { cache.clear(); setTimeout(loadDashboardInsights, 250); });
-    $("#overviewRefresh").addEventListener("click", () => { cache.clear(); setTimeout(loadDashboardInsights, 250); });
+    $("#refreshButton").addEventListener("click", () => loadDashboardInsights(true));
+    $("#overviewRefresh").addEventListener("click", () => loadDashboardInsights(true));
 
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeActivity(); });
     $("#planDate").value = today();
@@ -911,11 +1008,11 @@
     if (isConnected()) {
       // The main app restores OAuth asynchronously; this event avoids racing that refresh.
       window.addEventListener("runlab:session-restored", () => {
-        if (isConnected()) loadDashboardInsights();
+        if (isConnected()) loadDashboardInsights(false);
       }, { once: true });
       // A fresh token may already be stored; this is a safe, short fallback.
       setTimeout(() => {
-        if (isConnected() && !state.daily) loadDashboardInsights();
+        if (isConnected() && !state.daily) loadDashboardInsights(false);
       }, 1200);
     }
   }
