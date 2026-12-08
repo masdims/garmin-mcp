@@ -424,12 +424,12 @@
     container.innerHTML = items && items.length ? items.map(activityRow).join("") : '<div class="empty-state">' + escapeHtml(emptyMessage) + "</div>";
   }
   function dailyDistance(data) {
-    var value = firstValue(data, ["totalDistanceMeters", "totalDistance", "distance"]);
+    var value = firstValue(data, ["totalDistanceMeters", "distanceMeters", "totalDistance", "distance"]);
     return value == null ? null : Number(value);
   }
   function renderDaily(data) {
     if (!data || typeof data !== "object") return;
-    $("#metricDistance").textContent = dailyDistance(data) == null ? "—" : km(dailyDistance(data), 2);
+    $("#metricMovement").textContent = dailyDistance(data) == null ? "—" : km(dailyDistance(data), 2);
     $("#metricSteps").textContent = number(firstValue(data, ["totalSteps", "steps"]));
     $("#metricRhr").textContent = number(firstValue(data, ["restingHeartRate", "restingHr"]));
     $("#metricCalories").textContent = number(firstValue(data, ["activeKilocalories", "activeCalories"]));

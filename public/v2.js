@@ -764,6 +764,10 @@
           const distance = state.activities.filter((a) => getDate(a) === date).reduce((s, a) => s + (Number(a.distance) || 0), 0) / 1000;
           return { label: dateLabel(date), shortLabel: new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "Asia/Jakarta" }).format(new Date(date + "T12:00:00+07:00")), value: distance, highlight: date === end };
         }));
+        const todayRunning = state.activities
+          .filter((activity) => getDate(activity) === end)
+          .reduce((sum, activity) => sum + (Number(activity.distance) || 0), 0);
+        $("#metricRunDistance").textContent = fmt(todayRunning / 1000, 2);
         $("#activityNavCount").textContent = String(state.activities.length);
       }
       if (dailyResult.status === "fulfilled" && dailyResult.value) {
@@ -774,7 +778,7 @@
         const rhr = num(d.restingHeartRate);
         const calories = num(d.activeKilocalories) ?? num(d.activeCalories);
         if (steps !== null) $("#metricSteps").textContent = fmt(steps);
-        if (distance !== null) $("#metricDistance").textContent = km(distance, 2);
+        if (distance !== null) $("#metricMovement").textContent = km(distance, 2);
         if (rhr !== null) $("#metricRhr").textContent = fmt(rhr);
         if (calories !== null) $("#metricCalories").textContent = fmt(calories);
         const stress = num(d.averageStressLevel) ?? num(d.avgStress);
@@ -787,7 +791,7 @@
           state.daily = latest;
           const distance = num(latest.distanceMeters), steps = num(latest.steps), rhr = num(latest.restingHeartRate), calories = num(latest.activeCalories);
           if (steps !== null) $("#metricSteps").textContent = fmt(steps);
-          if (distance !== null) $("#metricDistance").textContent = km(distance, 2);
+          if (distance !== null) $("#metricMovement").textContent = km(distance, 2);
           if (rhr !== null) $("#metricRhr").textContent = fmt(rhr);
           if (calories !== null) $("#metricCalories").textContent = fmt(calories);
           $("#dailyDataDate").textContent = "Latest synced · " + dateLabel(latest.calendarDate);
