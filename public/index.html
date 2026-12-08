@@ -99,6 +99,56 @@
               </section>
             </div>
 
+
+            <section class="panel overview-performance-panel">
+              <div class="panel-heading"><div><p class="eyebrow">PERFORMANCE SNAPSHOT</p><h2>Last 28 days</h2></div><span class="section-meta" id="overviewPerformanceMeta">Waiting for Garmin sync</span></div>
+              <div class="overview-stat-grid">
+                <article class="overview-stat"><span>RUNNING DISTANCE</span><strong id="overview28Distance">—</strong><small>Total recorded distance</small></article>
+                <article class="overview-stat"><span>RUN SESSIONS</span><strong id="overview28Runs">—</strong><small>Recorded activities</small></article>
+                <article class="overview-stat"><span>LONGEST RUN</span><strong id="overviewLongestRun">—</strong><small>Single-session distance</small></article>
+                <article class="overview-stat"><span>WEIGHTED AVG PACE</span><strong id="overviewAvgPace">—</strong><small>Timer duration ÷ distance</small></article>
+                <article class="overview-stat"><span>TOTAL ASCENT</span><strong id="overviewAscent">—</strong><small>Elevation gain</small></article>
+              </div>
+            </section>
+
+            <div class="content-grid overview-detail-grid">
+              <section class="panel overview-analytics-panel">
+                <div class="panel-heading"><div><p class="eyebrow">RUNNING VOLUME</p><h2>Four-week trend</h2></div><span class="section-meta">KM / WEEK</span></div>
+                <div class="large-chart" id="overviewFourWeekChart"><div class="empty-state">Weekly mileage trend appears after Garmin sync.</div></div>
+                <p class="fine-print">Totals use running activity records in the last 28 days. The current week may be incomplete.</p>
+              </section>
+              <section class="panel overview-analytics-panel">
+                <div class="panel-heading"><div><p class="eyebrow">INTENSITY DISTRIBUTION</p><h2>Time in HR zones</h2></div><span class="section-meta">LAST 28 DAYS</span></div>
+                <div id="overviewZoneDistribution" class="zone-list"><div class="empty-state">Heart-rate zone time appears when Garmin returns zone data for your runs.</div></div>
+                <p class="fine-print">Uses Garmin's recorded activity time in HR zones 1–5. Missing zones are not estimated.</p>
+              </section>
+            </div>
+
+            <div class="content-grid overview-detail-grid">
+              <section class="panel overview-analytics-panel">
+                <div class="panel-heading"><div><p class="eyebrow">RECOVERY SNAPSHOT</p><h2>Wellness signals</h2></div><span class="section-meta" id="overviewRecoveryDate">Waiting for sync</span></div>
+                <div class="overview-recovery-grid" id="overviewRecoverySnapshot">
+                  <div class="overview-recovery-item"><span>OVERNIGHT HRV</span><strong>—</strong><small>Not loaded</small></div>
+                  <div class="overview-recovery-item"><span>SLEEP</span><strong>—</strong><small>Not loaded</small></div>
+                  <div class="overview-recovery-item"><span>RESTING HR</span><strong>—</strong><small>Not loaded</small></div>
+                  <div class="overview-recovery-item"><span>BODY BATTERY</span><strong>—</strong><small>Not loaded</small></div>
+                  <div class="overview-recovery-item"><span>AVG. STRESS</span><strong>—</strong><small>Garmin scale 0–100</small></div>
+                  <div class="overview-recovery-item"><span>HRV STATUS</span><strong>—</strong><small>Not loaded</small></div>
+                </div>
+                <p class="fine-print">These are Garmin-reported wellness records. The latest date shown may differ by metric.</p>
+              </section>
+              <section class="panel overview-analytics-panel">
+                <div class="panel-heading"><div><p class="eyebrow">TRAINING LOAD</p><h2>Recent load context</h2></div><span class="section-meta">GARMIN ACTIVITY LOAD</span></div>
+                <div class="overview-load-grid" id="overviewLoadSummary">
+                  <div class="overview-load-item"><span>LAST 7 DAYS</span><strong>—</strong><small>Activity load</small></div>
+                  <div class="overview-load-item"><span>PREVIOUS 7 DAYS</span><strong>—</strong><small>Activity load</small></div>
+                  <div class="overview-load-item"><span>LAST 28 DAYS</span><strong>—</strong><small>Activity load</small></div>
+                  <div class="overview-load-item"><span>WEEK CHANGE</span><strong>—</strong><small>Compared with prior week</small></div>
+                </div>
+                <p class="fine-print">Calculated by summing Garmin's activityTrainingLoad field. This is not CTL, ATL, TSB or Garmin Training Readiness.</p>
+              </section>
+            </div>
+
             <section class="panel recent-panel">
               <div class="panel-heading"><div><p class="eyebrow">YOUR LOGBOOK</p><h2>Recent runs</h2></div><button class="text-button" type="button" data-view-target="activities">View all activities <span>→</span></button></div>
               <div id="recentRuns" class="activity-list"><div class="empty-state">No recent running activities loaded.</div></div>

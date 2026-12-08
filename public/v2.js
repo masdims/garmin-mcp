@@ -110,16 +110,17 @@
   function normalizeActivities(data) {
     return arrayOf(data, ["activities", "items", "results", "data"]).filter((item) => item && typeof item === "object");
   }
-  async function searchRuns(startDate, endDate, maxPages = 2) {
-    const requests = [];
+  async function searchRuns(startDate, endDate, maxPages = 2, force = false) {
+    const joined = [];
     for (let page = 0; page < maxPages; page++) {
-      requests.push(call("garmin_search_activities", {
+      const result = await call("garmin_search_activities", {
         startDate, endDate, activityType: "running",
         start: page * 100, limit: 100, sortOrder: "desc", detail: "summary"
-      }));
+      }, { force });
+      const rows = normalizeActivities(result);
+      joined.push(...rows);
+      if (rows.length < 100) break;
     }
-    const pages = await Promise.all(requests);
-    const joined = pages.flatMap(normalizeActivities);
     const seen = new Set();
     return joined.filter((activity) => {
       const id = activityId(activity);
@@ -356,6 +357,7 @@
       date: getDate(item),
       sleep: num(item.sleepTimeSeconds),
       score: num(item.sleepScore) ?? num(recursive(item, ["overallScore", "sleepScore", "score"])),
+      qualifier: item.sleepScoreQualifier || item.sleepScoreFeedback || null,
       deep: num(item.deepSleepSeconds),
       rem: num(item.remSleepSeconds)
     };
@@ -546,9 +548,176 @@
       if (!cautions.length) evidence.push('<div class="evidence-item"><i></i><span>These are observed signals only. No Garmin Training Readiness score is exposed by this Personal API.</span></div>');
       $("#coachEvidence").innerHTML = evidence.join("");
       state.coach = { score, scored, headline, session, detail, signals, cautions, recentKm, priorKm };
+      renderOverviewCoach(state.coach);
     } catch (error) {
       notify("Coach signal review failed: " + error.message, "error");
     } finally { state.loading.delete("coach"); }
+  }
+
+
+  function renderOverviewZones(activities) {
+    const totals = getWeeklyZoneSeconds(activities || []);
+    const total = totals.reduce((sum, value) => sum + value, 0);
+    const target = $("#overviewZoneDistribution");
+    if (!target) return;
+    if (!total) {
+      target.innerHTML = empty("Garmin has not returned time-in-zone values for this period.");
+      return;
+    }
+    target.innerHTML = totals.map((value, index) => {
+      const percent = value / total * 100;
+      return '<div class="zone-row"><div class="zone-name">ZONE ' + (index + 1) +
+        '</div><div class="zone-track"><div class="zone-fill" data-width="' + percent.toFixed(1) + '"></div></div>' +
+        '<div class="zone-value">' + fmt(value / 60) + 'm · ' + fmt(percent) + '%</div></div>';
+    }).join("");
+    all("#overviewZoneDistribution .zone-fill").forEach((node) => {
+      node.style.width = node.getAttribute("data-width") + "%";
+    });
+  }
+
+  function renderOverviewLoad(activities) {
+    const end = today();
+    const sevenStart = dateAdd(end, -6);
+    const priorStart = dateAdd(end, -13);
+    const week = activities.filter((a) => getDate(a) >= sevenStart && getDate(a) <= end);
+    const prior = activities.filter((a) => getDate(a) >= priorStart && getDate(a) < sevenStart);
+    const loadSum = (rows) => rows.reduce((sum, a) => sum + (Number(a.activityTrainingLoad) || 0), 0);
+    const withLoad = (rows) => rows.filter((a) => num(a.activityTrainingLoad) !== null);
+    const currentRows = withLoad(week), priorRows = withLoad(prior), allRows = withLoad(activities);
+    const current = currentRows.length ? loadSum(currentRows) : null;
+    const previous = priorRows.length ? loadSum(priorRows) : null;
+    const total28 = allRows.length ? loadSum(allRows) : null;
+    let delta = "—";
+    if (current !== null && previous !== null && previous > 0) {
+      const percent = (current - previous) / previous * 100;
+      delta = (percent > 0 ? "+" : "") + fmt(percent, 0) + "%";
+    }
+    const items = [
+      ["LAST 7 DAYS", current === null ? "—" : fmt(current), currentRows.length + " activities with load"],
+      ["PREVIOUS 7 DAYS", previous === null ? "—" : fmt(previous), priorRows.length + " activities with load"],
+      ["LAST 28 DAYS", total28 === null ? "—" : fmt(total28), allRows.length + " activities with load"],
+      ["WEEK CHANGE", delta, "Versus previous 7-day period"]
+    ];
+    $("#overviewLoadSummary").innerHTML = items.map((item) =>
+      '<div class="overview-load-item"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) +
+      '</strong><small>' + esc(item[2]) + '</small></div>'
+    ).join("");
+  }
+
+  function renderOverviewPerformance(activities) {
+    const rows = (activities || []).filter((a) => getDate(a) >= dateAdd(today(), -27) && getDate(a) <= today());
+    const distance = rows.reduce((sum, a) => sum + (Number(a.distance) || 0), 0);
+    const duration = rows.reduce((sum, a) => sum + (Number(a.duration) || 0), 0);
+    const longest = rows.reduce((max, a) => Math.max(max, Number(a.distance) || 0), 0);
+    const ascent = rows.reduce((sum, a) => sum + (Number(a.elevationGain) || 0), 0);
+    const averagePaceSeconds = distance > 0 && duration > 0 ? duration / (distance / 1000) : null;
+    $("#overview28Distance").textContent = fmt(distance / 1000, 1) + " km";
+    $("#overview28Runs").textContent = fmt(rows.length);
+    $("#overviewLongestRun").textContent = longest ? fmt(longest / 1000, 1) + " km" : "—";
+    $("#overviewAvgPace").textContent = averagePaceSeconds === null ? "—" : formatPace(averagePaceSeconds);
+    $("#overviewAscent").textContent = rows.length ? fmt(ascent) + " m" : "—";
+    $("#overviewPerformanceMeta").textContent = rows.length + " running records · last 28 days";
+    const groups = weekGroups(rows);
+    const points = Array.from({ length: 4 }, (_, index) => {
+      const week = mondayOf(dateAdd(today(), -21 + index * 7));
+      const group = groups.find((item) => item.week === week);
+      return { label: dateLabel(week), shortLabel: dateLabel(week, { month: "short", day: "2-digit" }), value: group ? group.distance : 0, highlight: index === 3 };
+    });
+    $("#overviewFourWeekChart").innerHTML = svgBars(points);
+    renderOverviewZones(rows);
+    renderOverviewLoad(rows);
+    state.overviewPerformance = { rows, distance, duration, longest, ascent, averagePaceSeconds, groups };
+  }
+
+  function renderOverviewRecovery(recovery) {
+    const target = $("#overviewRecoverySnapshot");
+    if (!target) return;
+    if (!recovery) {
+      target.innerHTML = empty("Recovery records have not been loaded.");
+      return;
+    }
+    const hrv = recovery.latestHrv || {};
+    const sleep = recovery.latestSleep || {};
+    const rhrValue = recovery.rhr == null ? "—" : fmt(recovery.rhr) + " bpm";
+    const rhrNote = recovery.rhr7 == null ? "7-day comparison unavailable" : "Previous 7-day avg " + fmt(recovery.rhr7) + " bpm";
+    const hrvNote = [hrv.status && hrv.status !== "—" ? String(hrv.status).replace(/_/g, " ") : null,
+      hrv.weekly == null ? null : "Weekly avg " + fmt(hrv.weekly) + " ms"].filter(Boolean).join(" · ") || "No HRV status returned";
+    const sleepValue = sleep.sleep == null ? "—" : fmt(sleep.sleep / 3600, 1) + " h";
+    const sleepNote = sleep.score == null ? "Latest sleep duration" : "Sleep score " + fmt(sleep.score) + (sleep.qualifier ? " · " + String(sleep.qualifier).replace(/_/g, " ") : "");
+    const items = [
+      ["OVERNIGHT HRV", hrv.avg == null ? "—" : fmt(hrv.avg) + " ms", hrvNote],
+      ["SLEEP DURATION", sleepValue, sleepNote],
+      ["RESTING HR", rhrValue, rhrNote],
+      ["BODY BATTERY MAX", recovery.bodyMax == null ? "—" : fmt(recovery.bodyMax), recovery.bodyMin == null ? "Daily max level" : "Daily min " + fmt(recovery.bodyMin)],
+      ["AVERAGE STRESS", recovery.stress == null ? "—" : fmt(recovery.stress), "Garmin average · scale 0–100"],
+      ["AVERAGE SPO₂", recovery.spo2 == null ? "—" : fmt(recovery.spo2) + "%", recovery.spo2 == null ? "No pulse-ox value returned" : "Garmin daily average"]
+    ];
+    target.innerHTML = items.map((item) =>
+      '<div class="overview-recovery-item"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) +
+      '</strong><small>' + esc(item[2]) + '</small></div>'
+    ).join("");
+    $("#overviewRecoveryDate").textContent = recovery.latestDailyDate ? "Daily record · " + dateLabel(recovery.latestDailyDate) : "Latest available records";
+  }
+
+  function renderOverviewCoach(coach) {
+    const target = $("#coachNotes");
+    if (!target) return;
+    if (!coach || coach.scored < 1) {
+      target.innerHTML = '<div class="coach-overview-state"><strong>More Garmin data needed</strong><p>No comparable training or recovery signals were returned for the latest sync. Retry after Garmin Connect has finished syncing your watch.</p></div>';
+      return;
+    }
+    const kind = coach.cautions.length >= 2 ? "caution" : coach.cautions.length === 1 ? "watch" : "good";
+    const statusText = coach.scored < 3 ? coach.scored + " signal groups available · limited context" :
+      coach.cautions.length >= 2 ? "Multiple caution signals" :
+      coach.cautions.length === 1 ? "One signal to watch" : "No major caution in available records";
+    const signalRows = coach.signals.map((signal) =>
+      '<div class="coach-note ' + esc(signal.kind) + '"><i class="note-dot"></i><div><strong>' +
+      esc(signal.title) + '</strong><p>' + esc(signal.note) + "</p></div></div>"
+    ).join("");
+    target.innerHTML =
+      '<div class="coach-overview-summary ' + kind + '"><div><strong>' + esc(coach.headline) +
+      '</strong><small>' + esc(statusText) + '</small></div><span class="coach-score"><b>' + fmt(coach.score) +
+      '</b><small>RUNLAB<br>SIGNAL</small></span></div>' +
+      '<div class="coach-overview-focus"><span>Suggested focus</span><strong>' + esc(coach.session) +
+      '</strong><p>' + esc(coach.detail) + '</p></div>' +
+      '<div class="coach-overview-list">' + signalRows + '</div>' +
+      '<p class="coach-overview-disclaimer">Rule-based summary of available Garmin records. Not Garmin Training Readiness or medical advice.</p>';
+  }
+
+  async function loadOverviewRecovery(force) {
+    if (!isConnected()) return false;
+    const end = today(), start = dateAdd(end, -27);
+    const results = await Promise.allSettled([
+      call("garmin_get_hrv_history", { startDate: start, endDate: end }, { force: !!force }),
+      call("garmin_get_sleep_history", { startDate: start, endDate: end, detail: "summary", period: "day" }, { force: !!force }),
+      call("garmin_get_daily_summaries", { startDate: start, endDate: end, detail: "summary", period: "day" }, { force: !!force })
+    ]);
+    const hrvRows = results[0].status === "fulfilled" ? arrayOf(results[0].value, ["hrvSummaries", "data"]) : [];
+    const sleepRows = results[1].status === "fulfilled" ? arrayOf(results[1].value, ["sleepSummaries", "data"]) : [];
+    const dailyRows = results[2].status === "fulfilled" ? arrayOf(results[2].value, ["dailySummaries", "data"]) : [];
+    const latestByDate = (rows) => rows.slice().filter((row) => getDate(row) && getDate(row) <= end).sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
+    const hrvRow = latestByDate(hrvRows), sleepRow = latestByDate(sleepRows);
+    const todayRow = dailyRows.find((row) => getDate(row) === end);
+    const latestDaily = todayRow || latestByDate(dailyRows);
+    const latestHrv = hrvRow ? parseHrv(hrvRow) : {};
+    const latestSleep = sleepRow ? parseSleep(sleepRow) : {};
+    const rhr = num(latestDaily && latestDaily.restingHeartRate) ?? num(state.daily && state.daily.restingHeartRate);
+    const priorRhr = dailyRows.filter((row) => {
+      const date = getDate(row);
+      return date >= dateAdd(end, -7) && date < end && num(row.restingHeartRate) !== null;
+    }).map((row) => Number(row.restingHeartRate));
+    const rhr7 = priorRhr.length >= 3 ? priorRhr.reduce((sum, value) => sum + value, 0) / priorRhr.length : null;
+    const stress = num(latestDaily && latestDaily.avgStress) ?? num(latestDaily && latestDaily.averageStressLevel) ??
+      num(state.daily && state.daily.averageStressLevel) ?? num(state.daily && state.daily.avgStress);
+    const bodyMax = num(latestDaily && latestDaily.bodyBatteryMax) ?? num(state.daily && recursive(state.daily, ["bodyBatteryMax", "maxValue"], 0));
+    const bodyMin = num(latestDaily && latestDaily.bodyBatteryMin) ?? num(state.daily && recursive(state.daily, ["bodyBatteryMin", "minValue"], 0));
+    const spo2 = num(latestDaily && latestDaily.avgSpO2) ?? num(state.daily && recursive(state.daily, ["averageSpO2", "avgSpO2"], 0));
+    state.recovery = { hrv: hrvRows, sleep: sleepRows, daily: dailyRows, body: [], latestHrv, latestSleep, rhr, rhr7, stress, bodyMax, bodyMin, spo2, latestDailyDate: latestDaily ? getDate(latestDaily) : null, loadedAt: Date.now() };
+    renderOverviewRecovery(state.recovery);
+    const anyLoaded = results.some((result) => result.status === "fulfilled");
+    if (anyLoaded) await loadCoachV2(!!force);
+    else renderOverviewCoach(null);
+    return anyLoaded;
   }
 
   function planWeekDates() { return Array.from({ length: 7 }, (_, i) => dateAdd(state.selectedPlanWeek, i)); }
@@ -759,17 +928,9 @@
 
     try {
       const end = today();
-      const start = dateAdd(end, -13);
+      const start = dateAdd(end, -27);
       const [historyResult, todayResult, dailyResult] = await Promise.allSettled([
-        call("garmin_search_activities", {
-          startDate: start,
-          endDate: end,
-          activityType: "running",
-          start: 0,
-          limit: 100,
-          sortOrder: "desc",
-          detail: "summary"
-        }, { force: !!force }),
+        searchRuns(start, end, 2, !!force),
         // Query today independently so the daily running card does not depend on
         // pagination or on whether the 14-day history request succeeds.
         call("garmin_search_activities", {
@@ -802,7 +963,7 @@
 
       if (historyResult.status === "fulfilled") {
         state.activities = historyActivities;
-        renderActivitiesList($("#recentRuns"), state.activities.slice(0, 5), "No running sessions found in the last 14 days.");
+        renderActivitiesList($("#recentRuns"), state.activities.slice(0, 5), "No running sessions found in the last 28 days.");
         const weekActivities = state.activities.filter((activity) => getDate(activity) >= dateAdd(end, -6) && getDate(activity) <= end);
         const groups = weekGroups(weekActivities);
         const total = groups.reduce((sum, group) => sum + group.distance, 0);
@@ -820,9 +981,10 @@
             highlight: date === end
           };
         }));
+        renderOverviewPerformance(state.activities);
         $("#activityNavCount").textContent = String(state.activities.length);
       } else {
-        console.error("[RunLab] Could not load 14-day running history:", historyResult.reason);
+        console.error("[RunLab] Could not load 28-day running history:", historyResult.reason);
       }
 
       if (dailyResult.status === "fulfilled" && dailyResult.value) {
@@ -875,15 +1037,14 @@
         }
       }
 
-      if (historyResult.status === "fulfilled" && todayResult.status === "fulfilled" && dailyResult.status === "fulfilled") {
-        notify(force ? "Garmin overview refreshed successfully." : "Garmin overview synced.", "success");
+      const recoveryLoaded = await loadOverviewRecovery(!!force);
+      if (historyResult.status === "fulfilled" && todayResult.status === "fulfilled" && dailyResult.status === "fulfilled" && recoveryLoaded) {
+        notify(force ? "Garmin overview and recovery data refreshed." : "Garmin overview synced.", "success");
       } else if (todayResult.status === "fulfilled") {
-        notify("Today's running distance updated. Some other overview data could not be refreshed.", "error");
+        notify("Running distance updated. Some performance or recovery records were unavailable; see the affected panels.", "error");
       } else {
         notify("Could not refresh today's running distance. Open Connection or retry in a moment.", "error");
       }
-
-      if (state.recovery) loadCoachV2(false);
     } catch (error) {
       console.error("[RunLab] Overview refresh failed:", error);
       notify("Overview refresh failed: " + error.message, "error");

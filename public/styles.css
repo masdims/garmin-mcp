@@ -324,3 +324,57 @@ input[type=date]{color-scheme:dark}
 .metric-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:1100px){.metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Garmin RunLab Overview — analytics-rich dashboard */
+.overview-performance-panel,.overview-detail-grid{margin-top:14px}
+.overview-stat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:15px}
+.overview-stat{min-width:0;border:1px solid rgba(128,145,158,.15);border-radius:11px;background:#0e141a;padding:14px}
+.overview-stat span{display:block;color:var(--muted);font-size:8px;letter-spacing:1.1px;font-weight:750}
+.overview-stat strong{display:block;margin-top:8px;font-size:21px;letter-spacing:-.6px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.overview-stat small{display:block;margin-top:4px;font-size:8px;color:#74818c}
+.overview-detail-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:13px}
+.overview-analytics-panel{min-width:0}
+.overview-analytics-panel .large-chart{min-height:190px}
+.overview-recovery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.overview-recovery-item{min-width:0;border:1px solid rgba(128,145,158,.13);border-radius:10px;background:#0e141a;padding:11px}
+.overview-recovery-item span,.overview-load-item span{display:block;font-size:8px;font-weight:750;letter-spacing:.8px;color:var(--muted)}
+.overview-recovery-item strong{display:block;margin-top:7px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.overview-recovery-item small,.overview-load-item small{display:block;font-size:8px;color:#788590;margin-top:4px;line-height:1.45}
+.overview-load-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:14px}
+.overview-load-item{border:1px solid rgba(128,145,158,.13);border-radius:10px;background:#0e141a;padding:13px;min-width:0}
+.overview-load-item strong{display:block;font-size:20px;margin-top:7px;letter-spacing:-.4px}
+.coach-overview-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid rgba(184,227,106,.22);border-radius:10px;background:rgba(184,227,106,.055);padding:12px;margin:10px 0 11px}
+.coach-overview-summary.watch{border-color:rgba(255,179,96,.28);background:rgba(255,179,96,.055)}
+.coach-overview-summary.caution{border-color:rgba(255,123,87,.3);background:rgba(255,123,87,.06)}
+.coach-overview-summary>div>strong{display:block;font-size:12px}
+.coach-overview-summary>div>small{display:block;font-size:8px;color:var(--muted);margin-top:4px}
+.coach-score{display:flex;align-items:center;gap:6px}
+.coach-score b{font-size:24px;color:var(--lime)}
+.coach-score small{font-size:7px;line-height:1.2;color:var(--muted);letter-spacing:.7px}
+.coach-overview-focus{border-left:2px solid var(--orange);padding:2px 0 3px 10px;margin:10px 0 7px}
+.coach-overview-focus>span{display:block;color:var(--muted);font-size:8px;text-transform:uppercase;letter-spacing:1px}
+.coach-overview-focus>strong{display:block;font-size:11px;margin-top:4px}
+.coach-overview-focus>p{font-size:9px;line-height:1.55;color:var(--muted);margin:4px 0 0}
+.coach-overview-list{max-height:250px;overflow:auto}
+.coach-note.good .note-dot{background:var(--lime)}
+.coach-note.caution .note-dot{background:#ff795f}
+.coach-note.unknown .note-dot{background:#7d8994}
+.coach-overview-disclaimer{font-size:8px;color:#71808a;line-height:1.5;margin:10px 0 0}
+.coach-overview-state{border:1px dashed rgba(128,145,158,.23);border-radius:10px;padding:16px;margin-top:10px}
+.coach-overview-state strong{display:block;font-size:11px}
+.coach-overview-state p{font-size:9px;color:var(--muted);line-height:1.6;margin:6px 0 0}
+@media(max-width:1100px){
+  .overview-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .overview-detail-grid{grid-template-columns:1fr 1fr}
+  .overview-recovery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .overview-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .overview-detail-grid{grid-template-columns:1fr;gap:10px}
+  .overview-stat{padding:11px}
+  .overview-stat strong{font-size:18px}
+  .overview-recovery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .overview-load-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .coach-overview-list{max-height:none}
+}
