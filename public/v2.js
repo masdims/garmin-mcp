@@ -916,6 +916,18 @@
   async function loadDashboardInsights(force) {
     if (!isConnected() || state.loading.has("dashboard")) return;
     state.loading.add("dashboard");
+    const setPanelStatus = (message) => {
+      const meta = $("#overviewPerformanceMeta");
+      if (meta) meta.textContent = message;
+      const sync = $("#lastSync");
+      if (sync) sync.textContent = message;
+    };
+    setPanelStatus("Syncing Garmin activity and recovery records…");
+    $("#coachNotes").innerHTML = '<div class="coach-overview-state"><strong>Loading training signals</strong><p>Combining your recent runs, HRV, sleep and daily wellness records.</p></div>';
+    $("#overviewFourWeekChart").innerHTML = empty("Loading 4-week running history…");
+    $("#overviewZoneDistribution").innerHTML = empty("Loading heart-rate zone records…");
+    $("#overviewRecoverySnapshot").innerHTML = empty("Loading recovery records…");
+    $("#overviewLoadSummary").innerHTML = empty("Calculating recorded activity load…");
 
     const refreshButtons = [$("#refreshButton"), $("#overviewRefresh")].filter(Boolean);
     const previousLabels = refreshButtons.map((button) => button.innerHTML);
@@ -1038,6 +1050,7 @@
       }
 
       const recoveryLoaded = await loadOverviewRecovery(!!force);
+      setPanelStatus("Synced " + new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date()) + " WIB · 28-day overview");
       if (historyResult.status === "fulfilled" && todayResult.status === "fulfilled" && dailyResult.status === "fulfilled" && recoveryLoaded) {
         notify(force ? "Garmin overview and recovery data refreshed." : "Garmin overview synced.", "success");
       } else if (todayResult.status === "fulfilled") {
@@ -1047,6 +1060,12 @@
       }
     } catch (error) {
       console.error("[RunLab] Overview refresh failed:", error);
+      setPanelStatus("Sync failed · " + error.message);
+      $("#coachNotes").innerHTML = '<div class="coach-overview-state"><strong>Training signals could not be loaded</strong><p>' + esc(error.message) + '</p></div>';
+      $("#overviewFourWeekChart").innerHTML = empty("Could not load running history: " + error.message);
+      $("#overviewZoneDistribution").innerHTML = empty("Could not load HR-zone data: " + error.message);
+      $("#overviewRecoverySnapshot").innerHTML = empty("Could not load recovery records: " + error.message);
+      $("#overviewLoadSummary").innerHTML = empty("Could not calculate training load: " + error.message);
       notify("Overview refresh failed: " + error.message, "error");
     } finally {
       refreshButtons.forEach((button, index) => {
@@ -1162,19 +1181,40 @@
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeActivity(); });
     $("#planDate").value = today();
   }
-  async function init() {
-    bind();
-    renderTrainingPlan();
-    loadRaceForm();
+  function init() {
+    // Expose a narrow refresh hook so the app shell and diagnostics can trigger
+    // V2 without relying on timing between OAuth and DOMContentLoaded.
+    window.RunLabV2 = {
+      refreshOverview: (force = true) => loadDashboardInsights(!!force),
+      refreshRecovery: (force = true) => loadOverviewRecovery(!!force),
+      getState: () => ({
+        connected: isConnected(),
+        dashboardLoaded: !!state.daily,
+        activityCount: state.activities.length,
+        recoveryLoaded: !!state.recovery,
+        coachLoaded: !!state.coach,
+        performanceLoaded: !!state.overviewPerformance
+      })
+    };
+    try {
+      bind();
+      renderTrainingPlan();
+      loadRaceForm();
+    } catch (error) {
+      console.error("[RunLab V2] UI initialization failed:", error);
+      notify("RunLab dashboard initialization failed: " + error.message, "error");
+      return;
+    }
+
+    const startSync = () => {
+      if (!isConnected()) return;
+      // The loading guard prevents duplicate requests when both auth and boot events fire.
+      loadDashboardInsights(false);
+    };
+    window.addEventListener("runlab:session-restored", startSync);
+    window.addEventListener("runlab:connected", startSync);
     if (isConnected()) {
-      // The main app restores OAuth asynchronously; this event avoids racing that refresh.
-      window.addEventListener("runlab:session-restored", () => {
-        if (isConnected()) loadDashboardInsights(false);
-      }, { once: true });
-      // A fresh token may already be stored; this is a safe, short fallback.
-      setTimeout(() => {
-        if (isConnected() && !state.daily) loadDashboardInsights(false);
-      }, 1200);
+      setTimeout(startSync, 350);
     }
   }
   document.addEventListener("DOMContentLoaded", init);
