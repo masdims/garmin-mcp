@@ -280,7 +280,7 @@ The same Worker also serves a responsive, installable PWA at the root URL:
 - **MCP endpoint:** `/mcp`
 - **OAuth callback:** `/oauth/callback`
 
-RunLab connects to the Worker using OAuth 2.1 Authorization Code + PKCE and calls the existing MCP tools from the browser. It includes an overview dashboard, running activity search, sleep/HRV recovery view, and a connection/privacy page. The UI is read-only and does not need a Garmin password or Garmin API key in the browser.
+RunLab connects to the Worker using OAuth 2.1 Authorization Code + PKCE and calls the MCP tools from the browser. It includes an overview dashboard, running activity search, sleep/HRV recovery view, and a connection/privacy page. Garmin credentials never enter the browser; optional workout writes are performed server-side by the separately configured upload bridge.
 
 **Install on mobile**
 
@@ -325,7 +325,7 @@ The client opens `/authorize` in your browser: sign in through Cloudflare Access
 
 ## Security
 
-- **Access to `/mcp`:** only with an OAuth token issued by this server for its own URL, with the `garmin:read` scope.
+- **Access to `/mcp`:** only with an OAuth token issued by this server for its own URL, with the `garmin:read` scope. Workout-write tools additionally require the separate `garmin:workouts:write` scope requested by the RunLab PWA.
 - **Consent page:**
   - It shows the application's name, whether it is verified and the host the token will be sent to, and warns when the destination is a local app.
   - The form carries a single-use handle bound to the browser and cannot be embedded in another site.
@@ -429,7 +429,7 @@ Deploy the Worker:
 pnpm check && pnpm run deploy
 ```
 
-Reconnect or reload RunLab. In Training Plan → Session List, wait for the bridge status to show **Upload bridge is ready**. The upload buttons stay disabled until the Worker can reach the bridge and the Garmin token store is present.
+Disconnect the existing Garmin session from RunLab's Connection page, then reconnect and approve the additional `garmin:workouts:write` permission. In Training Plan → Session List, wait for the bridge status to show **Upload bridge is ready**. The upload buttons stay disabled until the Worker can reach the bridge and the Garmin token store is present.
 
 ### Troubleshooting
 
