@@ -62,13 +62,17 @@ const apiHandler = {
       // Require explicit write consent only for the two upload-bridge tools.
       // The MCP server remains usable with the read-only scope for every other tool.
       if (request.method === "POST" && !auth.scope.includes(WORKOUT_WRITE_SCOPE)) {
-        const rpc = await request.clone().json().catch(() => null) as
+        const payload = await request.clone().json().catch(() => null) as
           | { method?: string; params?: { name?: string } }
+          | Array<{ method?: string; params?: { name?: string } }>
           | null;
-        const toolName = rpc?.method === "tools/call" ? rpc.params?.name : undefined;
-        if (toolName === "runlab_training_upload_status" || toolName === "runlab_upload_training_session") {
-          return insufficientScope(auth, [WORKOUT_WRITE_SCOPE]);
-        }
+        const rpcMessages = Array.isArray(payload) ? payload : payload ? [payload] : [];
+        const requestsWorkoutWrite = rpcMessages.some((rpc) =>
+          rpc.method === "tools/call" &&
+          (rpc.params?.name === "runlab_training_upload_status" ||
+            rpc.params?.name === "runlab_upload_training_session"),
+        );
+        if (requestsWorkoutWrite) return insufficientScope(auth, [WORKOUT_WRITE_SCOPE]);
       }
       const response = await mcpHandler(request, env, ctx);
       if (response.status >= 500) {
