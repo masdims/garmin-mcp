@@ -5,6 +5,7 @@ import os
 import re
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,18 @@ def _db() -> sqlite3.Connection:
     )
     connection.commit()
     return connection
+
+@contextmanager
+def _connection():
+    connection = _db()
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def _authorize(authorization: str | None) -> None:
@@ -256,7 +269,7 @@ def _build_workout(session: SessionUpload) -> RunningWorkout:
 
 
 def _existing_upload(session_id: str) -> dict[str, Any] | None:
-    with _db_lock, _db() as connection:
+    with _db_lock, _connection() as connection:
         row = connection.execute(
             "SELECT session_id, workout_id, scheduled_id, status, message FROM uploads WHERE session_id = ?",
             (session_id,),
@@ -283,7 +296,7 @@ def upload_session(
     session_id = request.sessionId
     workout = _build_workout(request)
 
-    with _db_lock, _db() as connection:
+    with _db_lock, _connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             "SELECT session_id, workout_id, scheduled_id, status, message FROM uploads WHERE session_id = ?",
@@ -329,13 +342,13 @@ def upload_session(
             workout_id = str((result or {}).get("workoutId") or "")
             if not workout_id:
                 raise RuntimeError("Garmin did not return a workoutId.")
-            with _db_lock, _db() as connection:
+            with _db_lock, _connection() as connection:
                 connection.execute(
                     "UPDATE uploads SET workout_id = ?, status = 'uploaded', updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
                     (workout_id, session_id),
                 )
         except Exception as exc:
-            with _db_lock, _db() as connection:
+            with _db_lock, _connection() as connection:
                 connection.execute(
                     "UPDATE uploads SET status = 'needs_review', message = ?, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
                     (str(exc)[:500], session_id),
@@ -352,7 +365,7 @@ def upload_session(
     try:
         result = client.schedule_workout(workout_id, request.date.isoformat())
         scheduled_id = str(result.get("scheduledWorkoutId") or result.get("scheduleId") or "") if isinstance(result, dict) else ""
-        with _db_lock, _db() as connection:
+        with _db_lock, _connection() as connection:
             connection.execute(
                 "UPDATE uploads SET scheduled_id = ?, status = 'scheduled', message = NULL, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
                 (scheduled_id or None, session_id),
@@ -366,7 +379,7 @@ def upload_session(
             "alreadyUploaded": False,
         }
     except Exception as exc:
-        with _db_lock, _db() as connection:
+        with _db_lock, _connection() as connection:
             connection.execute(
                 "UPDATE uploads SET status = 'uploaded_not_scheduled', message = ?, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
                 (str(exc)[:500], session_id),
