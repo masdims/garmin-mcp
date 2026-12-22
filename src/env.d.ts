@@ -6,8 +6,6 @@ interface Env {
   GARMIN_UPLOAD_BRIDGE_URL?: string;
   /** Shared secret used only by this Worker and the upload bridge. */
   GARMIN_UPLOAD_BRIDGE_TOKEN?: string;
-  /** Set per MCP request when the OAuth token grants workout-write access. */
-  GARMIN_UPLOAD_SCOPE_GRANTED?: boolean;
 }
 
 declare namespace Cloudflare {
@@ -15,6 +13,5 @@ declare namespace Cloudflare {
     OAUTH_PROVIDER: import("@cloudflare/workers-oauth-provider").OAuthHelpers;
     GARMIN_UPLOAD_BRIDGE_URL?: string;
     GARMIN_UPLOAD_BRIDGE_TOKEN?: string;
-    GARMIN_UPLOAD_SCOPE_GRANTED?: boolean;
   }
 }
