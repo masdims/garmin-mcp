@@ -13,6 +13,8 @@
     performance: null,
     selectedPlanWeek: mondayOf(api.getToday()),
     plan: readLocal("runlab_training_plan_v1", []),
+    uploadStatuses: readLocal("runlab_training_uploads_v1", {}),
+    uploadAvailability: "unknown",
     history: [],
     runningActivities: [],
     otherCandidates: [],
@@ -942,6 +944,31 @@
     const dates = planWeekDates();
     return state.plan.filter((item) => dates.includes(item.date)).sort((a, b) => a.date.localeCompare(b.date));
   }
+  function isRunningUploadCandidate(item) {
+    const type = String(item && item.type || "").toLowerCase();
+    return !/strength|rest|race day|cross.?training/.test(type) &&
+      /run|tempo|interval|threshold|hill|fartlek|aerobic|marathon steady|tune.?up/.test(type);
+  }
+  function uploadStatusText(status) {
+    return ({
+      uploading: "Uploading…",
+      scheduled: "Scheduled in Garmin",
+      uploaded_not_scheduled: "Uploaded · schedule failed",
+      unsupported: "Needs workout review",
+      needs_review: "Verify in Garmin",
+      failed: "Failed · retry"
+    })[status] || "Pending upload";
+  }
+  function uploadSessionAction(item) {
+    const record = state.uploadStatuses[item.id] || {};
+    if (record.status === "scheduled" || record.status === "unsupported" || record.status === "needs_review") return "";
+    if (!isRunningUploadCandidate(item) || item.done || item.date < today()) return "";
+    const disabled = record.status === "uploading" || state.uploadAvailability !== "ready";
+    const label = record.status === "uploaded_not_scheduled" ? "Schedule" :
+      record.status === "failed" ? "Retry" : "Upload";
+    return '<button class="small-action upload-session-action" type="button" data-upload-plan="' +
+      esc(item.id) + '"' + (disabled ? " disabled" : "") + '>' + label + "</button>";
+  }
   function renderTrainingPlan() {
     const dates = planWeekDates();
     $("#trainingWeekLabel").textContent = dateLabel(dates[0]) + " — " + dateLabel(dates[6]);
@@ -960,11 +987,122 @@
     $("#planSessionCount").textContent = weekly.length + " sessions";
     const exportButton = $("#exportTrainingPlanBtn");
     if (exportButton) exportButton.disabled = !state.plan.length;
-    $("#planSessionList").innerHTML = weekly.length ? weekly.map((s) =>
-      '<div class="plan-session ' + (s.generated === "history-lthr" ? "generated-session" : "") + '"><div class="plan-session-date">' + esc(dateLabel(s.date, { weekday: "short", day: "2-digit", month: "short" })) + '</div><div class="plan-session-main"><strong>' + esc(s.type) + (s.done ? " · Completed" : "") + (s.generated ? " · W" + s.weekNumber : "") + '</strong><small>' + esc([s.distance ? fmt(s.distance, 1) + " km" : "", s.duration ? fmt(s.duration) + " min" : "", s.targetHr || "", s.notes || ""].filter(Boolean).join(" · ") || "No additional notes") + '</small></div><div class="plan-session-actions"><button class="small-action" type="button" data-toggle-plan="' + esc(s.id) + '">' + (s.done ? "Undo" : "Done") + '</button><button class="small-action" type="button" data-delete-plan="' + esc(s.id) + '">×</button></div></div>'
-    ).join("") : empty("No planned sessions for this week. Analyze history and generate a program.");
+    const uploadButton = $("#uploadTrainingWeekBtn");
+    const uploadable = weekly.filter((s) => isRunningUploadCandidate(s) && !s.done && s.date >= today() &&
+      (!state.uploadStatuses[s.id] || !["scheduled", "unsupported", "needs_review"].includes(state.uploadStatuses[s.id].status)));
+    if (uploadButton) uploadButton.disabled = state.uploadAvailability !== "ready" || !uploadable.length;
+    $("#planSessionList").innerHTML = weekly.length ? weekly.map((s) => {
+      const upload = state.uploadStatuses[s.id] || {};
+      const uploadMeta = isRunningUploadCandidate(s)
+        ? '<span class="upload-status ' + esc(upload.status || "pending") + '">' + esc(uploadStatusText(upload.status)) + "</span>"
+        : '<span class="upload-status not-applicable">Not a running workout</span>';
+      return '<div class="plan-session ' + (s.generated === "history-lthr" ? "generated-session" : "") + '"><div class="plan-session-date">' +
+        esc(dateLabel(s.date, { weekday: "short", day: "2-digit", month: "short" })) + '</div><div class="plan-session-main"><strong>' +
+        esc(s.type) + (s.done ? " · Completed" : "") + (s.generated ? " · W" + s.weekNumber : "") +
+        '</strong><small>' + esc([s.distance ? fmt(s.distance, 1) + " km" : "", s.duration ? fmt(s.duration) + " min" : "", s.targetHr || "", s.notes || ""].filter(Boolean).join(" · ") || "No additional notes") +
+        '</small><div class="plan-upload-meta">' + uploadMeta +
+        (upload.message ? '<small class="upload-message">' + esc(upload.message) + "</small>" : "") +
+        '</div></div><div class="plan-session-actions">' + uploadSessionAction(s) +
+        '<button class="small-action" type="button" data-toggle-plan="' + esc(s.id) + '">' + (s.done ? "Undo" : "Done") +
+        '</button><button class="small-action" type="button" data-delete-plan="' + esc(s.id) + '">×</button></div></div>';
+    }).join("") : empty("No planned sessions for this week. Analyze history and generate a program.");
   }
 
+  async function refreshTrainingUploadStatus() {
+    const statusNode = $("#trainingUploadStatus");
+    const button = $("#uploadTrainingWeekBtn");
+    if (!api.isConnected()) {
+      state.uploadAvailability = "unavailable";
+      if (statusNode) statusNode.textContent = "Connect Garmin to check workout upload availability.";
+      renderTrainingPlan();
+      return;
+    }
+    if (statusNode) statusNode.textContent = "Checking the Garmin upload bridge…";
+    try {
+      const result = await api.callTool("runlab_training_upload_status", {});
+      state.uploadAvailability = result && result.reachable && result.tokenStorePresent ? "ready" : "unavailable";
+      if (statusNode) statusNode.textContent = result && result.message
+        ? result.message
+        : "Upload bridge status is unavailable.";
+    } catch (error) {
+      state.uploadAvailability = "unavailable";
+      if (statusNode) statusNode.textContent = "Upload bridge status unavailable: " + error.message;
+    }
+    if (button) button.disabled = state.uploadAvailability !== "ready" || !sessionsForWeek().some((s) =>
+      isRunningUploadCandidate(s) && !s.done && s.date >= today() &&
+      (!state.uploadStatuses[s.id] || !["scheduled", "unsupported", "needs_review"].includes(state.uploadStatuses[s.id].status)));
+    renderTrainingPlan();
+  }
+
+  async function uploadPlanSession(item, quiet) {
+    if (!item || !isRunningUploadCandidate(item) || item.done || item.date < today()) return false;
+    const existing = state.uploadStatuses[item.id] || {};
+    if (existing.status === "scheduled" || existing.status === "unsupported" || existing.status === "needs_review") return false;
+    state.uploadStatuses[item.id] = { status: "uploading", updatedAt: new Date().toISOString() };
+    writeLocal("runlab_training_uploads_v1", state.uploadStatuses);
+    renderTrainingPlan();
+    try {
+      const result = await api.callTool("runlab_upload_training_session", {
+        sessionId: String(item.id),
+        date: item.date,
+        type: item.type,
+        distanceKm: num(item.distance),
+        durationMinutes: num(item.duration),
+        targetHr: item.targetHr || "",
+        notes: item.notes || "",
+        workoutDetail: item.workoutDetail || item.notes || ""
+      });
+      const status = result && result.status ? result.status : "failed";
+      state.uploadStatuses[item.id] = {
+        status: status === "scheduled" ? "scheduled" :
+          status === "uploaded_not_scheduled" ? "uploaded_not_scheduled" :
+          status === "unsupported" ? "unsupported" :
+          status === "needs_review" ? "needs_review" : "failed",
+        workoutId: result && result.workoutId ? String(result.workoutId) : null,
+        scheduledDate: result && result.scheduledDate ? result.scheduledDate : null,
+        message: result && result.message ? String(result.message) : "",
+        updatedAt: new Date().toISOString()
+      };
+      writeLocal("runlab_training_uploads_v1", state.uploadStatuses);
+      renderTrainingPlan();
+      if (!quiet) {
+        const message = status === "scheduled" ? "Workout scheduled in Garmin Connect. Sync your watch with Garmin Connect to receive it." :
+          (result && result.message) || "Garmin did not confirm this workout as scheduled.";
+        notify(message, status === "scheduled" ? "success" : "warning");
+      }
+      return status === "scheduled";
+    } catch (error) {
+      state.uploadStatuses[item.id] = {
+        status: "failed",
+        message: String(error.message || error).slice(0, 240),
+        updatedAt: new Date().toISOString()
+      };
+      writeLocal("runlab_training_uploads_v1", state.uploadStatuses);
+      renderTrainingPlan();
+      if (!quiet) notify("Upload failed: " + error.message, "error");
+      return false;
+    }
+  }
+
+  async function uploadTrainingWeek() {
+    const sessions = sessionsForWeek().filter((s) => isRunningUploadCandidate(s) && !s.done && s.date >= today() &&
+      (!state.uploadStatuses[s.id] || !["scheduled", "unsupported", "needs_review"].includes(state.uploadStatuses[s.id].status)));
+    if (!sessions.length) {
+      notify("There are no pending future running sessions in this week.", "info");
+      return;
+    }
+    const button = $("#uploadTrainingWeekBtn");
+    if (button) button.disabled = true;
+    let scheduled = 0, notScheduled = 0;
+    for (const session of sessions) {
+      const ok = await uploadPlanSession(session, true);
+      if (ok) scheduled++;
+      else notScheduled++;
+    }
+    renderTrainingPlan();
+    if (button) button.disabled = state.uploadAvailability !== "ready";
+    notify("Garmin calendar upload finished: " + scheduled + " scheduled, " + notScheduled + " not scheduled. Check each session status before syncing your watch.", scheduled ? "success" : "warning");
+  }
   function icsEscape(value) {
     return String(value == null ? "" : value)
       .replace(/\\/g, "\\\\")
@@ -2839,6 +2977,11 @@
       const activity = event.target.closest("[data-activity-id]");
       if (activity) openActivity(activity.getAttribute("data-activity-id"));
       if (event.target.closest("[data-close-detail]")) closeActivity();
+      const uploadSession = event.target.closest("[data-upload-plan]");
+      if (uploadSession) {
+        const item = state.plan.find((s) => s.id === uploadSession.getAttribute("data-upload-plan"));
+        if (item) uploadPlanSession(item, false);
+      }
       const planDone = event.target.closest("[data-toggle-plan]");
       if (planDone) {
         const item = state.plan.find((s) => s.id === planDone.getAttribute("data-toggle-plan"));
@@ -2892,6 +3035,7 @@
     $("#analyzeHistoryBtn").addEventListener("click", scanFullGarminHistory);
     $("#exportHistoryBtn").addEventListener("click", exportGarminHistory);
     $("#exportTrainingPlanBtn").addEventListener("click", exportTrainingPlanIcs);
+    $("#uploadTrainingWeekBtn").addEventListener("click", uploadTrainingWeek);
     all("#trainingGeneratorForm input, #trainingGeneratorForm select").forEach((field) => {
       field.addEventListener("change", () => { syncAthleteProfileFromForm(); });
     });
@@ -2976,6 +3120,7 @@
       if (!isConnected()) return;
       // The loading guard prevents duplicate requests when both auth and boot events fire.
       loadDashboardInsights(false);
+      refreshTrainingUploadStatus();
     };
     window.addEventListener("runlab:session-restored", startSync);
     window.addEventListener("runlab:connected", startSync);
