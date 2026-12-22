@@ -429,3 +429,20 @@ input[type=date]{color-scheme:dark}
 .plan-session-date{white-space:nowrap}
 @media(max-width:1100px){.generator-fields,.profile-fields{grid-template-columns:repeat(3,minmax(0,1fr))}.history-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.history-zone-wrap{grid-template-columns:1fr}}
 @media(max-width:760px){.generator-fields,.profile-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.generator-actions{display:grid;grid-template-columns:1fr}.history-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.history-zone-wrap{grid-template-columns:1fr}.lthr-zone-table{grid-template-columns:1fr}.program-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.auto-duration-card{display:flex;align-items:center;min-height:40px;padding:9px 11px;border:1px solid rgba(184,227,106,.42);border-radius:8px;background:rgba(184,227,106,.065);color:var(--lime);font-size:11px;font-weight:750;line-height:1.35;font-variant-numeric:tabular-nums}
+.auto-duration-card.invalid{border-color:rgba(255,123,87,.4);background:rgba(255,123,87,.06);color:#ff9b7d}
+
+.running-type-breakdown{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.other-running-review{margin-top:15px;padding-top:14px;border-top:1px solid var(--line)}
+.other-review-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}
+.other-review-header strong{display:block;font-size:10px}
+.other-review-header small{display:block;color:var(--muted);font-size:8px;line-height:1.5;margin-top:4px}
+.other-review-list{display:grid;gap:6px;max-height:420px;overflow:auto;padding-right:4px}
+.other-review-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 10px;border:1px solid rgba(128,145,158,.14);border-radius:8px;background:#0e141a}
+.other-review-main{min-width:0}
+.other-review-main strong{display:block;font-size:9px;overflow-wrap:anywhere}
+.other-review-main small{display:block;color:var(--muted);font-size:8px;margin-top:3px}
+.other-review-row .small-action{flex:0 0 auto;white-space:nowrap}
+.other-review-row .small-action.selected{color:var(--lime);border-color:rgba(184,227,106,.35)}
+@media(max-width:760px){.running-type-breakdown{grid-template-columns:repeat(2,minmax(0,1fr))}.other-review-row{align-items:flex-start;flex-direction:column}}

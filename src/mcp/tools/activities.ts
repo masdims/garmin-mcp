@@ -27,7 +27,8 @@ const ACTIVITY_NOISE = [
 
 type Activity = Record<string, unknown>;
 
-const typeKey = (value: unknown) => (value as { typeKey?: string } | undefined)?.typeKey;
+const typeKey = (value: unknown) =>
+  typeof value === "string" ? value : (value as { typeKey?: string } | undefined)?.typeKey;
 
 /** The fields that answer most questions about a list of activities (~0.5 KB instead of ~3 KB each). */
 function summarizeActivity(activity: Activity): Activity {
@@ -35,6 +36,7 @@ function summarizeActivity(activity: Activity): Activity {
   return {
     ...pick("activityId", "activityName"),
     activityType: typeKey(activity.activityType),
+    activitySubType: typeKey(activity.activitySubType) ?? typeKey(activity.subActivityType),
     eventType: typeKey(activity.eventType),
     ...pick(
       "startTimeLocal",

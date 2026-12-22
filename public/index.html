@@ -10,9 +10,9 @@
   <title>Garmin RunLab</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=20261222-training-v10">
-  <script src="/app.js?v=20261222-training-v10" defer></script>
-  <script src="/v2.js?v=20261222-training-v10" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261222-all-running-v12">
+  <script src="/app.js?v=20261222-all-running-v12" defer></script>
+  <script src="/v2.js?v=20261222-all-running-v12" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -232,8 +232,8 @@
               <div class="generator-section-title"><span>02</span><div><strong>Training objective</strong><small>Choose the event focus and weekly training availability.</small></div></div>
               <div class="generator-fields">
                 <label>Program focus<select id="planGoal"><option value="base">Aerobic base & consistency</option><option value="5k">5K performance</option><option value="10k">10K performance</option><option value="half">Half marathon</option><option value="marathon">Marathon</option><option value="ultra">Trail / ultra endurance</option></select></label>
-                <label>Race date (optional)<input id="planRaceDate" type="date"><small>When set, phases are aligned to race day.</small></label>
-                <label>Program length<select id="planDurationWeeks"><option value="8" selected>8 weeks</option><option value="12">12 weeks</option><option value="16">16 weeks</option><option value="20">20 weeks</option></select></label>
+                <label>Race date (optional)<input id="planRaceDate" type="date"><small>Program duration is calculated automatically through this date.</small></label>
+                <label>Program duration<div class="auto-duration-card" id="planDurationAuto" aria-live="polite">8 weeks · General development block</div><small>Automatically calculated from today to race day, including partial weeks.</small></label>
                 <label>Running days / week<select id="runDaysPerWeek"><option value="3">3 days</option><option value="4">4 days</option><option value="5" selected>5 days</option><option value="6">6 days</option></select></label>
               </div>
               <div class="generator-options">
@@ -264,7 +264,10 @@
               <div class="history-stat"><span>WEIGHTED AVG HR</span><strong>—</strong><small>Duration-weighted activity HR</small></div>
               <div class="history-stat"><span>RECENT TRAINING LOAD</span><strong>—</strong><small>Garmin activityTrainingLoad · 28 days</small></div>
             </div>
-            <div class="generator-section-title" style="margin-top:20px"><span>03</span><div><strong>Historical wellness & recovery</strong><small>Available Garmin HRV, sleep and daily wellness records from the first running date.</small></div></div>
+            <div class="generator-section-title" style="margin-top:20px"><span>03</span><div><strong>Running category coverage</strong><small>Road, trail, treadmill and every running subtype returned by Garmin.</small></div></div>
+            <div class="history-stat-grid" id="runningTypeBreakdown"><div class="empty-state">Analyze Garmin history to see every running subtype.</div></div>
+            <div class="other-running-review" id="otherRunningReview"><div class="empty-state">Other / Track Me activities will appear here for manual review.</div></div>
+            <div class="generator-section-title" style="margin-top:20px"><span>04</span><div><strong>Historical wellness & recovery</strong><small>Available Garmin HRV, sleep and daily wellness records from the first running date.</small></div></div>
             <div class="history-stat-grid" id="historyWellnessAnalytics">
               <div class="history-stat"><span>LATEST HRV</span><strong>—</strong><small>Latest Garmin record</small></div>
               <div class="history-stat"><span>7-DAY AVG SLEEP</span><strong>—</strong><small>Sleep history</small></div>

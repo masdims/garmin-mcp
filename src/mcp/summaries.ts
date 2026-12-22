@@ -179,7 +179,7 @@ export function activityTotals(activities: Row[], by: TotalsPeriod): Row[] {
   for (const activity of activities) {
     const date = String(activity.startTimeLocal ?? "").slice(0, 10);
     const period = by === "total" ? "total" : by === "month" ? date.slice(0, 7) : isoWeekStart(date);
-    const type = String(activity.activityType ?? "unknown");
+    const type = String(activity.activitySubType ?? activity.subActivityType ?? activity.activityType ?? "unknown");
     const sports = groups.get(period) ?? new Map<string, Totals>();
     groups.set(period, sports);
     for (const key of [sportOf(type), "all"]) {
