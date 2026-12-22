@@ -9,12 +9,13 @@ import { registerBodyTools } from "./tools/body";
 import { registerDailyTools } from "./tools/daily";
 import { registerProfileTools } from "./tools/profile";
 import { registerSleepTools } from "./tools/sleep";
+import { registerWorkoutTools } from "./tools/workouts";
 
 export const SERVER_INFO = { name: "garmin-mcp", title: "Garmin Connect", version: "0.1.0" } as const;
 
 function instructions(date: string, timeZone: string): string {
   const weekday = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
-  return `Read-only access to the user's own Garmin Connect data through Garmin's official Personal API.
+  return `Access the user's own Garmin Connect data through Garmin's official Personal API. Data retrieval remains read-only. When the optional RunLab upload bridge is configured, explicitly invoked upload tools can create and schedule running workouts through a separate unofficial community client.
 
 Today is ${weekday} ${date} (${timeZone}); today's data is partial until the day ends and the watch syncs. Dates are YYYY-MM-DD in the user's local calendar; when omitted, tools use today. Sleep and overnight HRV belong to the wake-up date, so Friday night's sleep is Saturday's record. "This week" is ambiguous: say which days you used.
 
@@ -23,7 +24,7 @@ Choosing tools:
 - Trends: garmin_get_daily_summaries, garmin_get_sleep_history, garmin_get_hrv_history, garmin_get_steps, garmin_get_stress, garmin_get_body_battery. Long ranges are split into the windows Garmin allows automatically. For months or a year, use period=week or period=month on the daily and sleep summaries and on garmin_get_weigh_ins, and groupBy on garmin_search_activities for distance or time totals; don't add up rows yourself.
 - Training: garmin_search_activities to find activities, garmin_get_activity for the summary and splits, garmin_get_activity_fit for laps and the second-by-second timeline.
 
-Units are metric unless noted: distance in metres, duration in seconds, speed in m/s, weight in kilograms. Timestamps are ISO 8601: fields ending in GMT are UTC; fields ending in Local are wall-clock time in the watch's time zone at that moment, which changes when the user travels. Bulky sample arrays are left out unless a tool's includeSamples/includeReadings/includeRecords option is set. The Personal API is read-only and has no training readiness, VO2 max, race predictions, devices, gear, courses or workout uploads; say so rather than estimating them. Fitness age (garmin_get_fitness_age) is the closest fitness indicator available.`;
+Units are metric unless noted: distance in metres, duration in seconds, speed in m/s, weight in kilograms. Timestamps are ISO 8601: fields ending in GMT are UTC; fields ending in Local are wall-clock time in the watch's time zone at that moment, which changes when the user travels. Bulky sample arrays are left out unless a tool's includeSamples/includeReadings/includeRecords option is set. The official Personal API is read-only and has no training readiness, VO2 max, race predictions, devices, gear, courses or workout uploads. RunLab workout uploads are available only through the separately configured community bridge; never claim an upload or device sync unless the upload tool confirms it. Fitness age (garmin_get_fitness_age) is the closest fitness indicator available.`;
 }
 
 /** Build a fresh server per request (the handler is stateless). */
@@ -42,6 +43,7 @@ export function createServer(env: Env): McpServer {
   registerBodyTools(ctx);
   registerProfileTools(ctx);
   registerAiCoachTool(ctx);
+  registerWorkoutTools(ctx.server, env);
   registerPrompts(ctx.server);
   return ctx.server;
 }
