@@ -10,7 +10,7 @@
 import { OAuthProvider, insufficientScope, type OAuthResourceContext } from "@cloudflare/workers-oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { env } from "cloudflare:workers";
-import { SCOPE, handleAuthorize } from "./auth/authorize";
+import { SCOPE, WORKOUT_WRITE_SCOPE, handleAuthorize } from "./auth/authorize";
 import { SERVER_INFO, createServer } from "./mcp/server";
 
 const MCP_ROUTE = "/mcp";
@@ -59,7 +59,10 @@ const apiHandler = {
 
       if (!auth.scope.includes(SCOPE)) return insufficientScope(auth, [SCOPE]);
 
-      const response = await mcpHandler(request, env, ctx);
+      const requestEnv = Object.assign({}, env, {
+        GARMIN_UPLOAD_SCOPE_GRANTED: auth.scope.includes(WORKOUT_WRITE_SCOPE),
+      });
+      const response = await mcpHandler(request, requestEnv, ctx);
       if (response.status >= 500) {
         const responseBody = await response.clone().text().catch(() => "");
         console.error("[garmin-mcp] MCP handler returned HTTP 5xx", {
@@ -139,7 +142,7 @@ function providerFor(origin: string): OAuthProvider<Env> {
       tokenEndpoint: "/token",
       clientRegistrationEndpoint: "/register",
       clientIdMetadataDocumentEnabled: true,
-      scopesSupported: [SCOPE, "offline_access"],
+      scopesSupported: [SCOPE, WORKOUT_WRITE_SCOPE, "offline_access"],
       requiredScopes: [SCOPE],
       resourceMetadata: { resource: `${origin}${MCP_ROUTE}`, resource_name: SERVER_INFO.title },
       accessTokenTTL: 3600,
