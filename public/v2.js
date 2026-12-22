@@ -1026,7 +1026,12 @@
         : "Upload bridge status is unavailable.";
     } catch (error) {
       state.uploadAvailability = "unavailable";
-      if (statusNode) statusNode.textContent = "Upload bridge status unavailable: " + error.message;
+      if (statusNode) {
+        const message = String(error && error.message || error);
+        statusNode.textContent = /403|insufficient.?scope|garmin:workouts:write/i.test(message)
+          ? "Workout-write permission is missing. Disconnect Garmin from the Connection page, reconnect, and approve the garmin:workouts:write permission."
+          : "Upload bridge status unavailable: " + message;
+      }
     }
     if (button) button.disabled = state.uploadAvailability !== "ready" || !sessionsForWeek().some((s) =>
       isRunningUploadCandidate(s) && !s.done && s.date >= today() &&
