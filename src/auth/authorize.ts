@@ -10,6 +10,7 @@
 import { AuthorizationError, CimdFetchError, type ConsentDescription } from "@cloudflare/workers-oauth-provider";
 
 export const SCOPE = "garmin:read";
+export const WORKOUT_WRITE_SCOPE = "garmin:workouts:write";
 export const OWNER_ID = "owner";
 
 type AccessIdentity = { email?: unknown };

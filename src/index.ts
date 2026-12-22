@@ -10,7 +10,7 @@
 import { OAuthProvider, insufficientScope, type OAuthResourceContext } from "@cloudflare/workers-oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { env } from "cloudflare:workers";
-import { SCOPE, handleAuthorize } from "./auth/authorize";
+import { SCOPE, WORKOUT_WRITE_SCOPE, handleAuthorize } from "./auth/authorize";
 import { SERVER_INFO, createServer } from "./mcp/server";
 
 const MCP_ROUTE = "/mcp";
@@ -59,6 +59,21 @@ const apiHandler = {
 
       if (!auth.scope.includes(SCOPE)) return insufficientScope(auth, [SCOPE]);
 
+      // Require explicit write consent only for the two upload-bridge tools.
+      // The MCP server remains usable with the read-only scope for every other tool.
+      if (request.method === "POST" && !auth.scope.includes(WORKOUT_WRITE_SCOPE)) {
+        const payload = await request.clone().json().catch(() => null) as
+          | { method?: string; params?: { name?: string } }
+          | Array<{ method?: string; params?: { name?: string } }>
+          | null;
+        const rpcMessages = Array.isArray(payload) ? payload : payload ? [payload] : [];
+        const requestsWorkoutWrite = rpcMessages.some((rpc) =>
+          rpc.method === "tools/call" &&
+          (rpc.params?.name === "runlab_training_upload_status" ||
+            rpc.params?.name === "runlab_upload_training_session"),
+        );
+        if (requestsWorkoutWrite) return insufficientScope(auth, [WORKOUT_WRITE_SCOPE]);
+      }
       const response = await mcpHandler(request, env, ctx);
       if (response.status >= 500) {
         const responseBody = await response.clone().text().catch(() => "");
@@ -139,7 +154,7 @@ function providerFor(origin: string): OAuthProvider<Env> {
       tokenEndpoint: "/token",
       clientRegistrationEndpoint: "/register",
       clientIdMetadataDocumentEnabled: true,
-      scopesSupported: [SCOPE, "offline_access"],
+      scopesSupported: [SCOPE, WORKOUT_WRITE_SCOPE, "offline_access"],
       requiredScopes: [SCOPE],
       resourceMetadata: { resource: `${origin}${MCP_ROUTE}`, resource_name: SERVER_INFO.title },
       accessTokenTTL: 3600,

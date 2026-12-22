@@ -1,0 +1,28 @@
+services:
+  garmin-upload-bridge:
+    build: .
+    container_name: garmin-upload-bridge
+    restart: unless-stopped
+    environment:
+      GARMIN_BRIDGE_TOKEN: \${GARMIN_BRIDGE_TOKEN:?Set GARMIN_BRIDGE_TOKEN in .env}
+      GARMIN_TOKENSTORE: /data/.garminconnect
+      GARMIN_UPLOAD_DB: /data/uploads.sqlite3
+      GARMIN_REGION: global
+    volumes:
+      - garmin-upload-data:/data
+    expose:
+      - "8788"
+    networks:
+      - garmin-upload-net
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  garmin-upload-data:
+
+networks:
+  garmin-upload-net:
+    name: garmin-upload-net
