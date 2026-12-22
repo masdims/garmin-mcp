@@ -10,9 +10,9 @@
   <title>Garmin RunLab</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=20261208-dashboard-v8">
-  <script src="/app.js?v=20261208-dashboard-v8" defer></script>
-  <script src="/v2.js?v=20261208-dashboard-v8" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261222-training-v10">
+  <script src="/app.js?v=20261222-training-v10" defer></script>
+  <script src="/v2.js?v=20261222-training-v10" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -180,6 +180,11 @@
             <article class="recovery-card"><div class="recovery-card-top"><span>AVERAGE STRESS</span><span>⌁</span></div><strong id="recoveryStress">—</strong><small>Garmin stress scale</small><div class="recovery-card-bottom" id="recoveryStressNote">Daily summary</div></article>
           </div>
           <section class="panel recovery-detail"><div class="panel-heading"><div><p class="eyebrow">LATEST RECORDS</p><h2>Recovery details</h2></div><span class="section-meta" id="recoveryDate">—</span></div><div id="recoveryDetails" class="detail-grid"><div class="empty-state">Connect Garmin and refresh to load recovery records.</div></div></section>
+          <div class="content-grid v2-grid">
+            <section class="panel chart-panel"><div class="panel-heading"><div><p class="eyebrow">HRV TREND</p><h2>Overnight variability</h2></div><span class="section-meta">LAST 28 DAYS</span></div><div id="recoveryHrvChart" class="large-chart"><div class="empty-state">Load recovery data to view HRV history.</div></div></section>
+            <section class="panel chart-panel"><div class="panel-heading"><div><p class="eyebrow">SLEEP TREND</p><h2>Sleep duration</h2></div><span class="section-meta">HOURS / NIGHT</span></div><div id="recoverySleepChart" class="large-chart"><div class="empty-state">Load recovery data to view sleep history.</div></div></section>
+          </div>
+          <section class="panel table-panel"><div class="panel-heading"><div><p class="eyebrow">RECOVERY HISTORY</p><h2>Daily wellness records</h2></div><span class="section-meta">LAST 14 DAYS</span></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Date</th><th>Sleep</th><th>Score</th><th>HRV</th><th>HRV status</th><th>Resting HR</th></tr></thead><tbody id="recoveryHistoryRows"><tr><td colspan="6" class="table-empty">Connect Garmin and refresh to load recovery history.</td></tr></tbody></table></div></section>
         </section>
 
 
@@ -210,11 +215,76 @@
         </section>
 
         <section class="page-view" id="view-training">
-          <div class="page-heading"><div><p class="eyebrow">PLAN · EXECUTE · REVIEW</p><h1>Training plan</h1><p class="page-subtitle">A personal training calendar stored on this device. Garmin Personal API remains read-only.</p></div><span class="date-chip" id="trainingWeekLabel">THIS WEEK</span></div>
-          <div class="training-week-header"><div><p class="eyebrow">WEEKLY OVERVIEW</p><h2 id="trainingWeekMileage">— km planned</h2><p id="trainingWeekSummary">Build your week with a balanced mix of easy running, quality sessions and recovery.</p></div><div class="week-nav"><button class="icon-button" id="planPrevWeek" type="button" aria-label="Previous week">‹</button><button class="button button-outline" id="planToday" type="button">Today</button><button class="icon-button" id="planNextWeek" type="button" aria-label="Next week">›</button></div></div>
+          <div class="page-heading"><div><p class="eyebrow">ANALYZE · PERIODIZE · EXECUTE</p><h1>Personal training program</h1><p class="page-subtitle">A weekly running program built from your complete Garmin running history and LTHR-based intensity zones.</p></div><span class="date-chip" id="trainingWeekLabel">THIS WEEK</span></div>
+
+          <section class="panel plan-generator-panel">
+            <div class="panel-heading"><div><p class="eyebrow">TRAINING PROGRAM GENERATOR</p><h2>Build my weekly plan</h2><p class="panel-subtitle">Scan your Garmin history first. RunLab uses lifetime running records for context and recent completed weeks for safe starting volume.</p></div><span class="section-meta">LOCAL PLAN · GARMIN READ-ONLY</span></div>
+            <form id="trainingGeneratorForm" class="generator-form">
+              <div class="generator-section-title"><span>01</span><div><strong>Athlete profile</strong><small>Used to personalise the plan and display your training profile.</small></div></div>
+              <div class="generator-fields profile-fields">
+                <label>Age<input id="athleteAge" type="number" min="16" max="90" value="35" required><small>Years</small></label>
+                <label>Sex<select id="athleteSex"><option value="male" selected>Male</option><option value="female">Female</option><option value="other">Other / prefer not to say</option></select><small>Profile only; not used to guess HRmax</small></label>
+                <label>Weight<input id="athleteWeight" type="number" min="30" max="250" step="0.1" value="67" required><small>kg</small></label>
+                <label>Height<input id="athleteHeight" type="number" min="120" max="230" value="170" required><small>cm</small></label>
+                <label class="lthr-field">Running LTHR<input id="athleteLthr" type="number" min="100" max="220" value="167" required><small id="lthrSourceLabel">bpm · confirm against Garmin running zones</small></label>
+              </div>
+
+              <div class="generator-section-title"><span>02</span><div><strong>Training objective</strong><small>Choose the event focus and weekly training availability.</small></div></div>
+              <div class="generator-fields">
+                <label>Program focus<select id="planGoal"><option value="base">Aerobic base & consistency</option><option value="5k">5K performance</option><option value="10k">10K performance</option><option value="half">Half marathon</option><option value="marathon">Marathon</option><option value="ultra">Trail / ultra endurance</option></select></label>
+                <label>Race date (optional)<input id="planRaceDate" type="date"><small>When set, phases are aligned to race day.</small></label>
+                <label>Program length<select id="planDurationWeeks"><option value="8" selected>8 weeks</option><option value="12">12 weeks</option><option value="16">16 weeks</option><option value="20">20 weeks</option></select></label>
+                <label>Running days / week<select id="runDaysPerWeek"><option value="3">3 days</option><option value="4">4 days</option><option value="5" selected>5 days</option><option value="6">6 days</option></select></label>
+              </div>
+              <div class="generator-options">
+                <label class="generator-check"><input id="includeStrength" type="checkbox" checked><span><strong>Include strength sessions</strong><small>Default: Monday and Friday, with no running scheduled on those days when using a 5-day plan.</small></span></label>
+                <label class="generator-check"><input id="useGarminZones" type="checkbox" checked><span><strong>Read Garmin running HR zones</strong><small>Use Garmin LTHR zones when its running zone configuration is threshold-based; otherwise calculate Joe Friel running zones from the LTHR above.</small></span></label>
+              </div>
+
+              <div class="generator-actions">
+                <button class="button button-outline" id="analyzeHistoryBtn" type="button">↻ Analyze full Garmin history</button>
+                <button class="button button-primary" id="generateTrainingPlanButton" type="submit" disabled>✦ Generate my program</button>
+                <button class="button button-outline" id="exportHistoryBtn" type="button" disabled>Export history</button>
+                <button class="button button-outline" id="exportTrainingPlanBtn" type="button" disabled>Export program (.ics)</button>
+              </div>
+              <div class="history-progress-wrap" id="historyProgressWrap" hidden><div class="history-progress-top"><strong id="historyProgressTitle">Scanning Garmin history…</strong><span id="historyProgressCount">0%</span></div><progress id="historyProgress" max="100" value="0"></progress></div>
+              <div class="history-status" id="planGeneratorStatus" role="status">Connect Garmin and analyze your complete running history to unlock the personalized program generator.</div>
+            </form>
+          </section>
+
+          <section class="panel history-insights-panel">
+            <div class="panel-heading"><div><p class="eyebrow">GARMIN LIFETIME PROFILE</p><h2>Your running history & training baseline</h2></div><span class="section-meta" id="historyCoverageLabel">NOT ANALYZED</span></div>
+            <div class="history-stat-grid" id="historyAnalytics">
+              <div class="history-stat"><span>FIRST RUN</span><strong>—</strong><small>Earliest Garmin record</small></div>
+              <div class="history-stat"><span>TOTAL RUNS</span><strong>—</strong><small>All retrieved running activities</small></div>
+              <div class="history-stat"><span>LIFETIME DISTANCE</span><strong>—</strong><small>Recorded running kilometres</small></div>
+              <div class="history-stat"><span>LONGEST RUN</span><strong>—</strong><small>Single activity</small></div>
+              <div class="history-stat"><span>ACTIVE-WEEK AVG</span><strong>—</strong><small>Average distance on active weeks</small></div>
+              <div class="history-stat"><span>RECENT 4-WEEK AVG</span><strong>—</strong><small>Completed weeks, zeros included</small></div>
+              <div class="history-stat"><span>WEIGHTED AVG HR</span><strong>—</strong><small>Duration-weighted activity HR</small></div>
+              <div class="history-stat"><span>RECENT TRAINING LOAD</span><strong>—</strong><small>Garmin activityTrainingLoad · 28 days</small></div>
+            </div>
+            <div class="generator-section-title" style="margin-top:20px"><span>03</span><div><strong>Historical wellness & recovery</strong><small>Available Garmin HRV, sleep and daily wellness records from the first running date.</small></div></div>
+            <div class="history-stat-grid" id="historyWellnessAnalytics">
+              <div class="history-stat"><span>LATEST HRV</span><strong>—</strong><small>Latest Garmin record</small></div>
+              <div class="history-stat"><span>7-DAY AVG SLEEP</span><strong>—</strong><small>Sleep history</small></div>
+              <div class="history-stat"><span>7-DAY AVG RESTING HR</span><strong>—</strong><small>Compared with previous period</small></div>
+              <div class="history-stat"><span>7-DAY AVG STRESS</span><strong>—</strong><small>Garmin 0–100 scale</small></div>
+              <div class="history-stat"><span>BODY BATTERY MAX</span><strong>—</strong><small>Latest daily summary</small></div>
+              <div class="history-stat"><span>SLEEP SCORE</span><strong>—</strong><small>Latest available record</small></div>
+            </div>
+            <div class="history-zone-wrap">
+              <div><p class="eyebrow">RUNNING HEART-RATE ZONES</p><h3>Joe Friel · LTHR method</h3><p class="fine-print" id="lthrZoneExplanation">Based on your running lactate-threshold heart rate. Garmin's own zone configuration is preferred when it is set to LTHR.</p></div>
+              <div id="lthrZoneTable" class="lthr-zone-table"><div class="empty-state">Zones will be calculated after profile confirmation.</div></div>
+            </div>
+            <div class="history-footnote" id="historyDataQuality">History scan has not been run yet. Historical activity data is read-only and stored in this browser's IndexedDB.</div>
+          </section>
+
+          <div class="training-week-header"><div><p class="eyebrow">WEEKLY OVERVIEW</p><h2 id="trainingWeekMileage">— km planned</h2><p id="trainingWeekSummary">Generate a plan based on your Garmin history to see your weekly running structure.</p></div><div class="week-nav"><button class="icon-button" id="planPrevWeek" type="button" aria-label="Previous week">‹</button><button class="button button-outline" id="planToday" type="button">Today</button><button class="icon-button" id="planNextWeek" type="button" aria-label="Next week">›</button></div></div>
           <div class="calendar-grid" id="trainingCalendar"></div>
-          <section class="panel plan-editor"><div class="panel-heading"><div><p class="eyebrow">WORKOUT BUILDER</p><h2>Add a planned session</h2></div><span class="section-meta">DEVICE ONLY</span></div><form id="planForm" class="plan-form"><label>Date<input id="planDate" type="date" required></label><label>Session<select id="planType"><option>Easy run</option><option>Recovery run</option><option>Long run</option><option>Tempo</option><option>Intervals</option><option>Hill repeats</option><option>Trail run</option><option>Strength</option><option>Rest day</option><option>Cross-training</option></select></label><label>Distance (km)<input id="planDistance" type="number" min="0" max="200" step="0.1" placeholder="e.g. 8"></label><label>Duration (min)<input id="planDuration" type="number" min="0" max="600" step="1" placeholder="e.g. 50"></label><label class="plan-notes">Notes<input id="planNotes" type="text" maxlength="180" placeholder="Pace, HR target, route or workout structure"></label><button class="button button-primary" type="submit">＋ Save session</button></form><div class="fine-print">Planned workouts are saved in this browser's local storage. They are not uploaded to Garmin devices.</div></section>
-          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">SESSION LIST</p><h2>Selected week</h2></div><span class="section-meta" id="planSessionCount">0 sessions</span></div><div id="planSessionList" class="plan-session-list"><div class="empty-state">No planned sessions for this week.</div></div></section>
+          <section class="panel plan-editor"><div class="panel-heading"><div><p class="eyebrow">WORKOUT BUILDER</p><h2>Add or adjust a session</h2></div><span class="section-meta">DEVICE ONLY</span></div><form id="planForm" class="plan-form"><label>Date<input id="planDate" type="date" required></label><label>Session<select id="planType"><option>Easy run</option><option>Recovery run</option><option>Long run</option><option>Tempo</option><option>Intervals</option><option>Hill repeats</option><option>Trail run</option><option>Strength</option><option>Rest day</option><option>Cross-training</option></select></label><label>Distance (km)<input id="planDistance" type="number" min="0" max="200" step="0.1" placeholder="e.g. 8"></label><label>Duration (min)<input id="planDuration" type="number" min="0" max="600" step="1" placeholder="e.g. 50"></label><label class="plan-notes">Notes<input id="planNotes" type="text" maxlength="180" placeholder="Pace, HR target, route or workout structure"></label><button class="button button-primary" type="submit">＋ Save session</button></form><div class="fine-print">Planned workouts are saved on this device. Garmin remains read-only; RunLab does not upload workouts to your watch.</div></section>
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">SESSION LIST</p><h2>Selected week · workout details</h2></div><span class="section-meta" id="planSessionCount">0 sessions</span></div><div id="planSessionList" class="plan-session-list"><div class="empty-state">No planned sessions for this week. Analyze history and generate your first program.</div></div></section>
+          <section class="panel program-summary-panel" id="generatedProgramSummary" hidden></section>
         </section>
 
         <section class="page-view" id="view-race">
