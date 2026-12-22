@@ -5,7 +5,6 @@ import { error, jsonResult } from "../result";
 type UploadBridgeEnv = {
   GARMIN_UPLOAD_BRIDGE_URL?: string;
   GARMIN_UPLOAD_BRIDGE_TOKEN?: string;
-  GARMIN_UPLOAD_SCOPE_GRANTED?: boolean;
 };
 
 const uploadInput = z.object({
@@ -76,14 +75,6 @@ export function registerWorkoutTools(server: ToolContext["server"], env: UploadB
           message: "The upload bridge is not configured. Deploy garmin-upload-bridge, expose it through a trusted HTTPS tunnel, then set GARMIN_UPLOAD_BRIDGE_URL and GARMIN_UPLOAD_BRIDGE_TOKEN on this Worker.",
         });
       }
-      if (!env.GARMIN_UPLOAD_SCOPE_GRANTED) {
-        return jsonResult({
-          configured: true,
-          authorized: false,
-          reachable: false,
-          message: "Workout-write permission has not been granted. Disconnect Garmin in RunLab, reconnect, and approve the garmin:workouts:write scope.",
-        });
-      }
       try {
         const { response, payload } = await bridgeRequest(env, "health", "GET");
         if (!response.ok) {
@@ -131,12 +122,6 @@ export function registerWorkoutTools(server: ToolContext["server"], env: UploadB
         return jsonResult({
           status: "not_configured",
           message: "The Garmin upload bridge is not configured on this Worker.",
-        });
-      }
-      if (!env.GARMIN_UPLOAD_SCOPE_GRANTED) {
-        return jsonResult({
-          status: "permission_required",
-          message: "Reconnect Garmin in RunLab and approve the garmin:workouts:write scope before uploading workouts.",
         });
       }
       try {
