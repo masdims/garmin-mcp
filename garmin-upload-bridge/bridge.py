@@ -37,6 +37,7 @@ GARMIN_REGION_CN = os.environ.get("GARMIN_REGION", "global").lower() == "cn"
 app = FastAPI(title="Garmin RunLab Upload Bridge", version=APP_VERSION)
 _garmin: Garmin | None = None
 _garmin_lock = threading.Lock()
+_garmin_api_lock = threading.Lock()
 _db_lock = threading.Lock()
 
 
@@ -335,10 +336,20 @@ def upload_session(
             connection.commit()
             workout_id = None
 
-    client = _client()
+    try:
+        client = _client()
+    except HTTPException as exc:
+        with _db_lock, _connection() as connection:
+            connection.execute(
+                "UPDATE uploads SET status = 'failed', message = ?, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+                (str(exc.detail)[:500], session_id),
+            )
+        raise
+
     if not workout_id:
         try:
-            result = client.upload_running_workout(workout)
+            with _garmin_api_lock:
+                result = client.upload_running_workout(workout)
             workout_id = str((result or {}).get("workoutId") or "")
             if not workout_id:
                 raise RuntimeError("Garmin did not return a workoutId.")
@@ -363,7 +374,8 @@ def upload_session(
             ) from exc
 
     try:
-        result = client.schedule_workout(workout_id, request.date.isoformat())
+        with _garmin_api_lock:
+            result = client.schedule_workout(workout_id, request.date.isoformat())
         scheduled_id = str(result.get("scheduledWorkoutId") or result.get("scheduleId") or "") if isinstance(result, dict) else ""
         with _db_lock, _connection() as connection:
             connection.execute(
