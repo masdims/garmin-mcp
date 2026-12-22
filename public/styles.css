@@ -465,3 +465,24 @@ input[type=date]{color-scheme:dark}
 .pb-record-item strong{font-size:9px;color:var(--muted)}
 .pb-record-item span{font-size:10px;color:var(--lime);font-weight:800}
 .pb-record-item small{grid-column:1/-1;font-size:8px;color:var(--muted)}
+
+.coach-ai-panel{display:grid;gap:16px}
+.coach-ai-daily{padding:15px;border:1px solid rgba(184,227,106,.2);border-radius:11px;background:linear-gradient(115deg,rgba(184,227,106,.06),rgba(17,23,31,.9))}
+.coach-ai-daily-heading,.coach-ai-chat-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px}
+.coach-ai-daily-heading strong,.coach-ai-chat-heading strong{font-size:12px}
+.coach-ai-answer{font-size:10px;line-height:1.75;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 14px;max-height:520px;overflow:auto}
+.coach-ai-chat{padding:15px;border:1px solid var(--line);border-radius:11px;background:rgba(12,17,23,.82)}
+.coach-ai-chat-log{display:grid;gap:10px;max-height:440px;overflow:auto;margin:10px 0 14px}
+.coach-ai-chat-empty{padding:15px;border:1px dashed var(--line);border-radius:9px;color:var(--muted);font-size:10px;line-height:1.6}
+.coach-ai-message{max-width:94%;padding:11px 13px;border-radius:10px;font-size:10px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.coach-ai-message.user{justify-self:end;background:rgba(255,139,70,.13);border:1px solid rgba(255,139,70,.2);color:var(--text)}
+.coach-ai-message.assistant{justify-self:start;background:#111922;border:1px solid var(--line);color:var(--text)}
+.coach-ai-message small{display:block;color:var(--muted);font-size:8px;margin-bottom:4px}
+.coach-ai-input-label{display:block;color:var(--muted);font-size:9px;margin-bottom:6px}
+.coach-ai-chat textarea{width:100%;resize:vertical;min-height:70px;border:1px solid var(--line);border-radius:8px;background:#0b1117;color:var(--text);padding:11px;font:inherit;font-size:10px;line-height:1.6}
+.coach-ai-chat textarea:focus{outline:1px solid var(--lime);border-color:var(--lime)}
+.coach-ai-chat-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:9px}
+.coach-ai-chat-actions small{max-width:68%;font-size:8px;color:var(--muted);line-height:1.5}
+.coach-ai-prompts{padding-top:4px}
+.coach-ai-panel button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:760px){.coach-ai-daily-heading,.coach-ai-chat-heading,.coach-ai-chat-actions{align-items:flex-start;flex-direction:column}.coach-ai-chat-actions small{max-width:100%}.coach-ai-message{max-width:100%}}

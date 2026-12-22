@@ -20,6 +20,8 @@
   // OAuth clients, grants and tokens, plus the cached Garmin bearer token.
   // Wrangler automatically provisions the namespace on first deploy.
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Server-side AI for the authenticated RunLab Coach tool.
+  "ai": { "binding": "AI" },
   "vars": {
     // "global" (connect.garmin.com) or "cn" (connect.garmin.cn)
     "GARMIN_REGION": "global",

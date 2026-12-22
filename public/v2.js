@@ -23,6 +23,8 @@
     athleteProfile: readLocal("runlab_athlete_profile_v1", { age: 35, sex: "male", weightKg: 67, heightCm: 170, lthr: 167, lthrSource: "user-confirmed" }),
     race: readLocal("runlab_race_goal_v1", null),
     checklist: readLocal("runlab_race_checklist_v1", {}),
+    aiCoachDaily: readLocal("runlab_ai_coach_daily_v1", null),
+    coachConversation: readLocal("runlab_ai_coach_history_v1", []),
     loading: new Set()
   };
 
@@ -462,6 +464,204 @@
   function addSignal(container, label, value, note, kind) {
     return '<article class="signal-card ' + (kind || "unknown") + '"><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong><small>' + esc(note) + "</small></article>";
   }
+
+  function buildCoachContext() {
+    const profile = state.athleteProfile || {};
+    let history = null;
+    try { if (state.history.length) history = historyInsights(state.history); } catch (_) {}
+    const recovery = state.recovery || {};
+    const daily = recovery.daily && recovery.daily.length ? recovery.daily[recovery.daily.length - 1] : null;
+    const latestRuns = (state.history.length ? state.history : state.activities)
+      .slice().sort((a, b) => getDate(b).localeCompare(getDate(a))).slice(0, 24)
+      .map((item) => ({
+        date: getDate(item),
+        name: activityName(item),
+        subtype: item.activitySubType || item.subActivityType || item.activityType || null,
+        distanceKm: num(item.distance) == null ? null : Math.round(Number(item.distance) / 10) / 100,
+        durationMinutes: num(item.duration) == null ? null : Math.round(Number(item.duration) / 6) / 10,
+        averageHr: num(item.averageHR) ?? num(item.averageHeartRate),
+        maxHr: num(item.maxHR) ?? num(item.maxHeartRate),
+        elevationGainM: num(item.elevationGain),
+        trainingLoad: num(item.activityTrainingLoad),
+        aerobicEffect: num(item.aerobicTrainingEffect),
+        anaerobicEffect: num(item.anaerobicTrainingEffect)
+      }));
+    const weeklyRows = history && Array.isArray(history.latest8)
+      ? history.latest8.slice(-8).map((week) => ({
+          week: week.week,
+          distanceKm: num(week.distanceKm),
+          sessions: num(week.count) ?? num(week.sessions)
+        }))
+      : [];
+    const upcomingPlan = state.plan.filter((item) => item.date >= today() && item.date <= dateAdd(today(), 14))
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, 24)
+      .map((item) => ({
+        date: item.date, type: item.type, distanceKm: num(item.distance),
+        durationMinutes: num(item.duration), targetHr: item.targetHr,
+        phase: item.phase, completed: !!item.done, notes: item.notes || item.workoutDetail || ""
+      }));
+    const wellness = (() => {
+      try { return wellnessSummary(); } catch (_) { return null; }
+    })();
+    const race = state.race ? {
+      name: state.race.name || null,
+      date: state.race.date || null,
+      distanceMeters: num(state.race.distance),
+      targetFinish: state.race.target || null,
+      personalBests: Array.isArray(state.race.personalBests) ? state.race.personalBests : (state.race.personalBest ? [state.race.personalBest] : [])
+    } : null;
+    return {
+      asOf: today(),
+      timezone: "Asia/Jakarta",
+      athlete: {
+        age: num(profile.age), sex: profile.sex || null, weightKg: num(profile.weightKg),
+        heightCm: num(profile.heightCm), runningLthrBpm: num(profile.lthr),
+        lthrSource: profile.lthrSource || "unknown"
+      },
+      readinessRuleReview: state.coach || null,
+      recoverySnapshot: wellness || {
+        latestHrv: recovery.latestHrv || null, latestSleep: recovery.latestSleep || null,
+        restingHr: num(recovery.rhr), restingHr7DayAverage: num(recovery.rhr7),
+        stress: num(recovery.stress), bodyBatteryMax: num(recovery.bodyMax)
+      },
+      latestDailySummary: daily ? {
+        date: getDate(daily),
+        restingHeartRate: num(daily.restingHeartRate),
+        averageStress: num(daily.averageStressLevel) ?? num(daily.avgStress),
+        steps: num(daily.totalSteps),
+        activeCalories: num(daily.activeKilocalories),
+        bodyBattery: num(daily.bodyBatteryAtWakeTime)
+      } : null,
+      runningHistory: history ? {
+        firstRunDate: history.firstDate, lastRunDate: history.lastDate,
+        totalRuns: history.totalRuns, lifetimeDistanceKm: Math.round(history.totalKm * 10) / 10,
+        lifetimeHours: Math.round(history.totalHours * 10) / 10,
+        longestRunKm: Math.round(history.longestKm * 100) / 100,
+        activeWeeks: history.activeWeeks,
+        activeWeekAverageKm: Math.round((history.activeWeekAverage || 0) * 10) / 10,
+        latestFourCompleteWeekAverageKm: Math.round(history.recent4Average * 10) / 10,
+        previousFourWeekAverageKm: Math.round(history.preceding4Average * 10) / 10,
+        recentSevenDayKm: Math.round(history.recent7Km * 10) / 10,
+        recent28DayTrainingLoad: num(history.recentLoad),
+        weeklyVolumes: weeklyRows,
+        recentActivitySamples: latestRuns
+      } : { available: false, note: "Full Garmin history has not been analyzed in this browser." },
+      activeTrainingPlan: upcomingPlan,
+      raceGoal: race,
+      historyScan: state.historyMeta ? {
+        firstDate: state.historyMeta.firstDate,
+        lastDate: state.historyMeta.lastDate,
+        totalRecords: state.historyMeta.totalRecords,
+        partial: !!state.historyMeta.truncated
+      } : null
+    };
+  }
+
+  function renderAiCoachChat() {
+    const node = $("#coachAiChatLog");
+    if (!node) return;
+    const messages = (state.coachConversation || []).slice(-10);
+    if (!messages.length) {
+      node.innerHTML = '<div class="coach-ai-chat-empty">Contoh: “Apakah volume 47 km minggu ini terlalu tinggi?” atau “Tinjau kesiapan saya untuk long run Minggu.”</div>';
+      return;
+    }
+    node.innerHTML = messages.map((message) =>
+      '<div class="coach-ai-message ' + (message.role === "user" ? "user" : "assistant") + '">' +
+      '<small>' + (message.role === "user" ? "YOU" : "RUNLAB AI COACH") + '</small>' +
+      esc(message.content || "") + '</div>'
+    ).join("");
+    node.scrollTop = node.scrollHeight;
+  }
+
+  function renderAiCoachDaily() {
+    const node = $("#coachAiDailyAnswer");
+    const meta = $("#coachAiDailyMeta");
+    const status = $("#coachAiStatus");
+    if (!node) return;
+    if (state.aiCoachDaily && state.aiCoachDaily.answer) {
+      node.textContent = state.aiCoachDaily.answer;
+      if (meta) meta.textContent = state.aiCoachDaily.generatedAt
+        ? "Generated " + dateLabel(state.aiCoachDaily.generatedAt.slice(0, 10)) + " · Cloudflare AI"
+        : "Cloudflare AI";
+      if (status) status.textContent = "CLOUDFLARE WORKERS AI";
+    } else {
+      node.textContent = "No AI briefing generated yet. Use the refresh button to request your first personalized assessment.";
+      if (meta) meta.textContent = "Waiting for first assessment";
+    }
+    renderAiCoachChat();
+  }
+
+  async function requestAiCoach(mode, question, options) {
+    const opts = options || {};
+    if (!isConnected()) {
+      notify("Connect Garmin before asking AI Coach.", "error");
+      return null;
+    }
+    const status = $("#coachAiStatus");
+    const askButton = $("#coachAiAsk");
+    const reassessButton = $("#coachAiReassess");
+    if (status) status.textContent = "AI COACH IS THINKING…";
+    if (opts.chat && askButton) askButton.disabled = true;
+    if (!opts.chat && reassessButton) reassessButton.disabled = true;
+    try {
+      const context = buildCoachContext();
+      if (opts.chat && state.coachConversation.length) {
+        context.recentCoachConversation = state.coachConversation.slice(-6);
+      }
+      const response = await call("runlab_ai_coach", {
+        mode,
+        question: question || undefined,
+        context: JSON.stringify(context)
+      }, { force: true });
+      const answer = response && typeof response === "object" ? response.answer : null;
+      if (typeof answer !== "string" || !answer.trim()) {
+        const detail = typeof response === "string" ? response : "The AI tool returned an unexpected response.";
+        throw new Error(detail);
+      }
+      const item = {
+        date: today(),
+        answer: answer.trim(),
+        mode,
+        model: response.model || "Cloudflare Workers AI",
+        generatedAt: response.generatedAt || new Date().toISOString()
+      };
+      if (opts.chat) {
+        state.coachConversation.push({ role: "user", content: question, at: new Date().toISOString() });
+        state.coachConversation.push({ role: "assistant", content: item.answer, at: item.generatedAt });
+        state.coachConversation = state.coachConversation.slice(-10);
+        writeLocal("runlab_ai_coach_history_v1", state.coachConversation);
+        renderAiCoachChat();
+      } else {
+        state.aiCoachDaily = item;
+        writeLocal("runlab_ai_coach_daily_v1", item);
+        renderAiCoachDaily();
+      }
+      if (status) status.textContent = "CLOUDFLARE WORKERS AI · ACTIVE";
+      return item;
+    } catch (error) {
+      if (status) status.textContent = "AI TEMPORARILY UNAVAILABLE";
+      if (!opts.silent) notify("AI Coach could not answer: " + error.message, "error");
+      if (!opts.silent) {
+        state.coachConversation.push({ role: "user", content: question || "Generate a daily coach briefing", at: new Date().toISOString() });
+        state.coachConversation.push({ role: "assistant", content: "AI service unavailable: " + error.message, at: new Date().toISOString() });
+        state.coachConversation = state.coachConversation.slice(-10);
+        renderAiCoachChat();
+      }
+      return null;
+    } finally {
+      if (askButton) askButton.disabled = false;
+      if (reassessButton) reassessButton.disabled = false;
+    }
+  }
+
+  async function askAiCoach(mode, question) {
+    const prompt = String(question || "").trim();
+    if (!prompt) return;
+    $("#coachAiQuestion").value = "";
+    await requestAiCoach(mode || "chat", prompt, { chat: true });
+  }
+
   async function loadCoachV2(force) {
     if (!isConnected() || state.loading.has("coach")) return;
     state.loading.add("coach");
@@ -557,6 +757,10 @@
       $("#coachEvidence").innerHTML = evidence.join("");
       state.coach = { score, scored, headline, session, detail, signals, cautions, recentKm, priorKm };
       renderOverviewCoach(state.coach);
+      renderAiCoachDaily();
+      if (force || !state.aiCoachDaily || state.aiCoachDaily.date !== now) {
+        await requestAiCoach("daily", "Buat briefing latihan hari ini dengan rekomendasi sesi yang realistis dan alasan berbasis data.", { silent: true });
+      }
     } catch (error) {
       notify("Coach signal review failed: " + error.message, "error");
     } finally { state.loading.delete("coach"); }
@@ -2654,9 +2858,8 @@
       const prompt = event.target.closest("[data-coach-prompt]");
       if (prompt) {
         const value = prompt.getAttribute("data-coach-prompt");
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(value).then(() => notify("Coach prompt copied. Paste it into your AI assistant.", "success")).catch(() => notify(value, "success"));
-        } else notify(value, "success");
+        const mode = prompt.getAttribute("data-coach-mode") || "chat";
+        askAiCoach(mode, value);
       }
     });
     document.addEventListener("change", (event) => {
@@ -2673,6 +2876,17 @@
       state.recovery = null;
       await loadRecoveryV2(true);
     });
+    $("#coachAiAsk").addEventListener("click", () => askAiCoach("chat", $("#coachAiQuestion").value));
+    $("#coachAiReassess").addEventListener("click", async () => {
+      await requestAiCoach("daily", "Perbarui briefing latihan hari ini. Bandingkan dengan sinyal terbaru dan berikan sesi yang paling sesuai.", { silent: false });
+    });
+    $("#coachAiQuestion").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        askAiCoach("chat", $("#coachAiQuestion").value);
+      }
+    });
+    renderAiCoachDaily();
     $("#planForm").addEventListener("submit", addPlanSession);
     $("#trainingGeneratorForm").addEventListener("submit", generateWeeklyProgram);
     $("#analyzeHistoryBtn").addEventListener("click", scanFullGarminHistory);

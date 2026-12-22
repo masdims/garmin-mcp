@@ -4,6 +4,7 @@ import { GarminClient } from "../garmin/client";
 import { today } from "../garmin/dates";
 import type { ToolContext } from "./context";
 import { registerActivityTools } from "./tools/activities";
+import { registerAiCoachTool } from "./tools/coach";
 import { registerBodyTools } from "./tools/body";
 import { registerDailyTools } from "./tools/daily";
 import { registerProfileTools } from "./tools/profile";
@@ -31,6 +32,7 @@ export function createServer(env: Env): McpServer {
   const ctx: ToolContext = {
     server: new McpServer(SERVER_INFO, { instructions: instructions(today(timeZone), timeZone) }),
     garmin: new GarminClient({ apiKey: env.GARMIN_API_KEY, region: env.GARMIN_REGION, kv: env.OAUTH_KV }),
+    ai: (env as Env & { AI?: import("./context").WorkersAiBinding }).AI,
     today: today(timeZone),
   };
 
@@ -39,6 +41,7 @@ export function createServer(env: Env): McpServer {
   registerActivityTools(ctx);
   registerBodyTools(ctx);
   registerProfileTools(ctx);
+  registerAiCoachTool(ctx);
   registerPrompts(ctx.server);
   return ctx.server;
 }

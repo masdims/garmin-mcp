@@ -10,9 +10,9 @@
   <title>Garmin RunLab</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=20261222-goal-performance-v13">
-  <script src="/app.js?v=20261222-goal-performance-v13" defer></script>
-  <script src="/v2.js?v=20261222-goal-performance-v13" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261222-ai-coach-v14">
+  <script src="/app.js?v=20261222-ai-coach-v14" defer></script>
+  <script src="/v2.js?v=20261222-ai-coach-v14" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -204,14 +204,26 @@
         </section>
 
         <section class="page-view" id="view-coach">
-          <div class="page-heading"><div><p class="eyebrow">DATA-INFORMED TRAINING GUIDANCE</p><h1>AI Coach</h1><p class="page-subtitle">A transparent training signal review built from your Garmin records.</p></div><button class="button button-outline" id="coachRefresh" type="button">↻ Reassess</button></div>
+          <div class="page-heading"><div><p class="eyebrow">DATA-INFORMED TRAINING GUIDANCE</p><h1>AI Coach</h1><p class="page-subtitle">Rule-based readiness signals plus AI-generated coaching grounded in your Garmin records.</p></div><button class="button button-outline" id="coachRefresh" type="button">↻ Reassess</button></div>
           <div class="coach-hero-v2"><div><p class="eyebrow">TODAY'S SIGNAL REVIEW</p><h2 id="coachHeadline">Your signals will appear after sync.</h2><p id="coachSummary">We compare recent sleep, HRV, resting heart rate, stress and recent running load where data is available.</p><div class="coach-disclaimer">RULE-BASED SIGNAL REVIEW · NOT GARMIN TRAINING READINESS · NOT MEDICAL ADVICE</div></div><div class="coach-gauge" id="coachGauge"><strong>—</strong><span>READINESS<br>SIGNAL</span></div></div>
           <div class="coach-signal-grid" id="coachSignals"><div class="empty-state">Connect Garmin to assess training signals.</div></div>
           <div class="content-grid v2-grid">
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">SESSION GUIDANCE</p><h2>Suggested focus</h2></div><span class="spark-icon">✳</span></div><div id="coachRecommendation" class="recommendation-card"><div class="empty-state">Your suggested focus will appear after sync.</div></div></section>
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">WHY THIS SUGGESTION</p><h2>Evidence</h2></div><span class="section-meta">OBSERVED SIGNALS</span></div><div id="coachEvidence" class="evidence-list"><div class="empty-state">No signals evaluated yet.</div></div></section>
           </div>
-          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">ASK YOUR DATA</p><h2>Coach prompts</h2></div><span class="section-meta">READ-ONLY</span></div><div class="prompt-grid"><button class="prompt-card" type="button" data-coach-prompt="Review my last 4 weeks of running. Summarise weekly mileage, long runs, intensity and recovery trends."><strong>4-week training review</strong><span>Volume, intensity, long runs and recovery.</span><i>→</i></button><button class="prompt-card" type="button" data-coach-prompt="Assess my readiness to train today using last night's sleep, overnight HRV, Body Battery, resting heart rate, stress and my last 7 days of training load. Explain missing signals."><strong>Today's readiness check</strong><span>Sleep, HRV, Body Battery, RHR and load.</span><i>→</i></button><button class="prompt-card" type="button" data-coach-prompt="Analyse my recent easy runs for pace and heart-rate drift. Only conclude if activity samples or split-level data support it."><strong>Easy-run efficiency</strong><span>Review pace and heart-rate patterns.</span><i>→</i></button></div><p class="fine-print">These prompts can be copied into an AI assistant that has access to this Garmin MCP server. This PWA itself does not call an external LLM.</p></section>
+          <section class="panel coach-ai-panel">
+            <div class="panel-heading"><div><p class="eyebrow">PERSONAL RUNNING INTELLIGENCE</p><h2>AI Coach</h2><p class="panel-subtitle">Ask questions about your Garmin history, recovery, race goals and active training program.</p></div><span id="coachAiStatus" class="section-meta">WORKERS AI · READY AFTER DEPLOY</span></div>
+            <div class="coach-ai-daily"><div class="coach-ai-daily-heading"><div><p class="eyebrow">DAILY COACH BRIEFING</p><strong>What should I focus on today?</strong></div><span id="coachAiDailyMeta" class="section-meta">Waiting for Garmin data</span></div><div id="coachAiDailyAnswer" class="coach-ai-answer"><div class="empty-state">Connect Garmin and sync recovery data. RunLab will prepare a personalized daily briefing from your available records.</div></div><button class="button button-outline" id="coachAiReassess" type="button">↻ Generate / refresh briefing</button></div>
+            <div class="coach-ai-chat">
+              <div class="coach-ai-chat-heading"><div><p class="eyebrow">ASK YOUR COACH</p><strong>Training questions and weekly reviews</strong></div><span class="section-meta">PRIVATE · READ-ONLY ANALYSIS</span></div>
+              <div id="coachAiChatLog" class="coach-ai-chat-log"><div class="coach-ai-chat-empty">Contoh: “Apakah volume 47 km minggu ini terlalu tinggi?” atau “Tinjau kesiapan saya untuk long run Minggu.”</div></div>
+              <label class="coach-ai-input-label" for="coachAiQuestion">Your question</label>
+              <textarea id="coachAiQuestion" rows="3" maxlength="1200" placeholder="Tanyakan tentang latihan, LTHR, recovery, progres, race goal, atau program mingguan..."></textarea>
+              <div class="coach-ai-chat-actions"><small>AI menggunakan ringkasan Garmin yang tersedia di RunLab; data yang tidak tersedia akan disebutkan.</small><button class="button button-primary" id="coachAiAsk" type="button">Ask AI Coach →</button></div>
+            </div>
+            <div class="coach-ai-prompts"><div class="panel-heading"><div><p class="eyebrow">QUICK ANALYSIS</p><h2>Start with a focused review</h2></div></div><div class="prompt-grid"><button class="prompt-card" type="button" data-coach-prompt="Tinjau empat minggu latihan terakhir: mileage mingguan, jumlah sesi, long run, kualitas, intensitas dan recovery. Beri tiga prioritas minggu berikutnya." data-coach-mode="weekly_review"><strong>4-week training review</strong><span>Volume, intensity, long runs and recovery.</span><i>→</i></button><button class="prompt-card" type="button" data-coach-prompt="Nilai kesiapan latihan saya hari ini menggunakan HRV, tidur, Body Battery, resting HR, stress dan beban lari 7–14 hari. Sebutkan data yang tidak tersedia." data-coach-mode="daily"><strong>Today's readiness check</strong><span>Sleep, HRV, Body Battery, RHR and load.</span><i>→</i></button><button class="prompt-card" type="button" data-coach-prompt="Tinjau efisiensi easy run saya dari pace dan heart rate. Gunakan hanya data aktivitas yang tersedia; jelaskan jika split/sample tidak cukup untuk menilai cardiac drift." data-coach-mode="chat"><strong>Easy-run efficiency</strong><span>Review pace and heart-rate patterns.</span><i>→</i></button><button class="prompt-card" type="button" data-coach-prompt="Evaluasi apakah program latihan saya saat ini sesuai dengan histori volume, LTHR, race date, target finish, dan sinyal recovery. Berikan perubahan yang disarankan tanpa mengubah jadwal secara otomatis." data-coach-mode="plan_review"><strong>Training plan audit</strong><span>Check program fit against Garmin evidence.</span><i>→</i></button></div></div>
+            <p class="fine-print">AI inference runs server-side through your Cloudflare Workers AI binding. No OpenAI API key is required. The coach provides analytical guidance, not a medical assessment, and does not modify Garmin or your plan.</p>
+          </section>
         </section>
 
         <section class="page-view" id="view-training">

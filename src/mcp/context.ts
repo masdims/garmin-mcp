@@ -4,9 +4,23 @@ import type { GarminClient } from "../garmin/client";
 import { addDays, daysBetween, dateWindows, isValidDate } from "../garmin/dates";
 
 /** What every tool module receives. */
+export interface WorkersAiBinding {
+  run(
+    model: string,
+    input: {
+      messages: Array<{ role: "system" | "user"; content: string }>;
+      max_tokens?: number;
+      temperature?: number;
+      top_p?: number;
+    },
+  ): Promise<unknown>;
+}
+
 export interface ToolContext {
   server: McpServer;
   garmin: GarminClient;
+  /** Optional Cloudflare Workers AI binding for RunLab's authenticated coach tool. */
+  ai?: WorkersAiBinding;
   /** Today's date in the user's time zone. */
   today: string;
 }
