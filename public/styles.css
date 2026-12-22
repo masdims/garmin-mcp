@@ -446,3 +446,22 @@ input[type=date]{color-scheme:dark}
 .other-review-row .small-action{flex:0 0 auto;white-space:nowrap}
 .other-review-row .small-action.selected{color:var(--lime);border-color:rgba(184,227,106,.35)}
 @media(max-width:760px){.running-type-breakdown{grid-template-columns:repeat(2,minmax(0,1fr))}.other-review-row{align-items:flex-start;flex-direction:column}}
+
+.plan-projection-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0;padding:13px 14px;border:1px solid rgba(184,227,106,.2);border-radius:10px;background:linear-gradient(100deg,rgba(184,227,106,.07),rgba(20,27,35,.7))}
+.plan-projection-strip #planPerformanceProjection{font-size:10px;line-height:1.6;color:var(--muted);margin-top:4px}
+.plan-projection-strip #planPerformanceProjection strong{color:var(--text)}
+.pb-entry-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:14px}
+.pb-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+.race-projection-card{margin-top:13px;padding:14px;border:1px solid rgba(184,227,106,.22);border-radius:11px;background:linear-gradient(110deg,rgba(184,227,106,.065),rgba(13,20,27,.8))}
+.projection-card-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.projection-card-heading strong{display:block;font-size:12px}
+.race-projection-result{font-size:10px;line-height:1.7;color:var(--muted);margin:9px 0 12px}
+.race-projection-result strong{color:var(--text)}
+.race-projection-result .projection-time{font-size:22px;font-weight:800;color:var(--lime);letter-spacing:-.6px}
+@media(max-width:760px){.pb-entry-grid{grid-template-columns:1fr}.plan-projection-strip{align-items:flex-start;flex-direction:column}}
+
+.pb-record-list{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.pb-record-item{display:grid;grid-template-columns:auto auto;gap:2px 9px;align-items:center;padding:8px 10px;border:1px solid rgba(128,145,158,.16);border-radius:8px;background:#0e141a}
+.pb-record-item strong{font-size:9px;color:var(--muted)}
+.pb-record-item span{font-size:10px;color:var(--lime);font-weight:800}
+.pb-record-item small{grid-column:1/-1;font-size:8px;color:var(--muted)}

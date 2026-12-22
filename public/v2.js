@@ -1234,6 +1234,8 @@
       "All returned activity pages were read. Wellness windows: " + fmt(meta.wellnessWindows || 0) + " · failed wellness calls: " + fmt(meta.wellnessFailedCalls || 0) + ". Activity and wellness records are cached locally in IndexedDB.");
     renderLthrZones();
     renderRunningCategoryCoverage();
+    renderRacePerformance();
+    renderPlanPerformanceProjection();
   }
 
   async function loadGarminRunningZones() {
@@ -1614,7 +1616,7 @@
 
   function roundKm(value) { return Math.max(0, Math.round(value * 2) / 2); }
 
-  function qualityWorkout(goal, weekNumber, phase, zones) {
+  function qualityWorkout(goal, weekNumber, phase, zones, goalPaceSeconds) {
     const z2 = zones.find((z) => z.key === "Z2");
     const z3 = zones.find((z) => z.key === "Z3");
     const z4 = zones.find((z) => z.key === "Z4");
@@ -1626,7 +1628,14 @@
       : { type: "Intervals", detail: "Warm up 15 min, then 5–6 × 800 m at controlled 5K–10K effort with 2–3 min easy jog; cool down 10 min.", target: "Z4 · " + hr(z4) + "; HR is a guide after the first minutes" };
     if (goal === "10k") return { type: "Threshold intervals", detail: "Warm up 15 min, then 4–5 × 1 km at strong but even 10K/threshold effort with 2 min easy jog; cool down 10–15 min.", target: "Z4 · " + hr(z4) };
     if (goal === "half") return { type: "Tempo", detail: "Warm up 15 min, then 3 × 10 min comfortably hard with 3 min easy jog; cool down 10 min.", target: "Upper Z3–low Z4 · " + hr(z3) + " to " + hr(z4) };
-    if (goal === "marathon") return { type: "Marathon steady", detail: "Warm up 15 min, then 2 × 15 min at controlled marathon effort with 5 min easy jog; cool down 10 min. Do not turn this into a threshold test.", target: "Z2–Z3 · " + hr(z2) + " to " + hr(z3) };
+    if (goal === "marathon") return {
+      type: "Marathon steady",
+      detail: "Warm up 15 min, then 2 × 15 min at controlled marathon effort with 5 min easy jog; cool down 10 min. " +
+        (goalPaceSeconds ? "Use " + formatPace(goalPaceSeconds) + " min/km as the race-pace reference, but keep effort controlled and do not force pace on tired or hot days. " : "") +
+        "Do not turn this into a threshold test.",
+      target: "Z2–Z3 · " + hr(z2) + " to " + hr(z3) +
+        (goalPaceSeconds ? " · race pace reference " + formatPace(goalPaceSeconds) + "/km" : "")
+    };
     if (goal === "ultra") return { type: "Hill endurance", detail: "Warm up 15 min, then 6 × 3 min uphill at strong aerobic effort; jog or hike down fully. Keep form relaxed and finish with a cool down.", target: "Z3 · " + hr(z3) };
     if (weekNumber === 1) return { type: "Easy + strides", detail: "Easy aerobic run, then 6 × 20 sec relaxed strides with full walking/jog recovery. Strides are smooth, not sprinting.", target: "Easy Z1–Z2 · " + hr(z2) };
     if (weekNumber % 3 === 0) return { type: "Tempo", detail: "Warm up 15 min, then 3 × 8 min steady tempo with 3 min easy jog; cool down 10 min.", target: "Z3 · " + hr(z3) };
@@ -1696,6 +1705,26 @@
     const goal = $("#planGoal").value;
     const includeStrength = $("#includeStrength").checked;
     const raceDate = $("#planRaceDate").value || (state.race && state.race.date) || "";
+    const targetTimeText = $("#planTargetTime").value.trim() || (state.race && state.race.target) || "";
+    if (targetTimeText && !parseTime(targetTimeText)) {
+      setHistoryStatus("Enter target finish time in HH:MM:SS (for example 04:00:00).", "error");
+      return;
+    }
+    const objectiveDistance = goalDistanceMeters(goal, state.race && state.race.distance);
+    if (targetTimeText || raceDate) {
+      state.race = Object.assign({}, state.race || {}, {
+        date: raceDate || (state.race && state.race.date) || "",
+        distance: objectiveDistance || (state.race && state.race.distance) || 42195,
+        target: targetTimeText
+      });
+      writeLocal("runlab_race_goal_v1", state.race);
+      $("#raceDate").value = state.race.date || "";
+      $("#raceDistance").value = String(state.race.distance);
+      $("#raceTarget").value = state.race.target || "";
+    }
+    const targetSeconds = parseTime(targetTimeText);
+    const targetDistance = objectiveDistance || Number((state.race && state.race.distance) || 0);
+    const targetPaceSeconds = targetSeconds && targetDistance ? targetSeconds / (targetDistance / 1000) : null;
     const fallbackWeeks = 8;
     const planStartDate = raceDate ? dateAdd(createdDate, 1) : dateAdd(mondayOf(createdDate), 7);
     const firstWeekMonday = mondayOf(planStartDate);
@@ -1756,11 +1785,19 @@
       const weekFraction = Math.min(1, activeDays / 7);
       const targetKm = baseline.baseKm * factor * weekFraction;
       const isRaceWeek = !!raceDate && raceDate >= weekStart && raceDate <= weekEnd;
-      const workout = qualityWorkout(goal, weekNumber, phase, zones);
+      const workout = qualityWorkout(goal, weekNumber, phase, zones, targetPaceSeconds);
+      if (targetPaceSeconds && !String(workout.target || "").includes("race pace reference")) {
+        workout.detail += " Race-goal benchmark: " + formatPace(targetPaceSeconds) +
+          " min/km on goal-pace portions only; keep the prescribed LTHR and effort limits first.";
+        workout.target += " · race pace reference " + formatPace(targetPaceSeconds) + "/km";
+      }
       const raceTuneUp = {
         type: "Race tune-up",
-        detail: "Short controlled session: 15 min easy, 3 × 3 min at planned marathon effort with 2 min easy jog, then cool down. Keep the full session comfortable; skip it if fatigue is elevated.",
-        target: "Z2–Z3 · " + zones.find((z) => z.key === "Z2").range + " to " + zones.find((z) => z.key === "Z3").range
+        detail: "Short controlled session: 15 min easy, 3 × 3 min at planned race effort" +
+          (targetPaceSeconds ? " near " + formatPace(targetPaceSeconds) + " min/km" : "") +
+          " with 2 min easy jog, then cool down. Keep the full session comfortable; skip it if fatigue is elevated.",
+        target: "Z2–Z3 · " + zones.find((z) => z.key === "Z2").range + " to " + zones.find((z) => z.key === "Z3").range +
+          (targetPaceSeconds ? " · race pace reference " + formatPace(targetPaceSeconds) + "/km" : "")
       };
 
       const availableRuns = runDays.map((day, originalIndex) => ({
@@ -1864,8 +1901,9 @@
           date: raceDate, type: "Race day",
           distance: raceDistance ? raceDistance / 1000 : null, duration: null,
           targetHr: "Race-specific effort · pace and RPE guide; avoid chasing HR early",
-          notes: "Race week. Prioritise sleep, familiar fueling, warm-up and controlled early pacing. Event: " +
-            (state.race && state.race.name ? state.race.name : goal) + ".",
+          notes: "Race week. Prioritise sleep, familiar fueling, warm-up and controlled early pacing. " +
+            (targetTimeText ? "Target finish: " + targetTimeText + (targetPaceSeconds ? " · average target pace " + formatPace(targetPaceSeconds) + " min/km. " : ". ") : "") +
+            "Event: " + (state.race && state.race.name ? state.race.name : goal) + ".",
           workoutDetail: "Event day", done: false
         });
       }
@@ -1895,7 +1933,9 @@
       ' · ' + daysPerWeek + ' run days/week · LTHR ' + lthr + ' bpm</p></div><span class="section-meta">' +
       esc(baseline.confidence.toUpperCase()) + " HISTORY CONFIDENCE</span></div>" +
       '<div class="program-summary-grid"><div class="program-summary-item"><span>PROGRAM DURATION</span><strong>' +
-      esc(durationLabel) + '</strong></div><div class="program-summary-item"><span>BASE WEEKLY VOLUME</span><strong>' +
+      esc(durationLabel) + '</strong></div><div class="program-summary-item"><span>TARGET FINISH</span><strong>' +
+      (targetTimeText ? esc(targetTimeText) : "Not set") + '</strong></div><div class="program-summary-item"><span>TARGET PACE</span><strong>' +
+      (targetPaceSeconds ? formatPace(targetPaceSeconds) + " /km" : "—") + '</strong></div><div class="program-summary-item"><span>BASE WEEKLY VOLUME</span><strong>' +
       fmt(baseline.baseKm, 1) + ' km</strong></div><div class="program-summary-item"><span>RUN SESSIONS</span><strong>' +
       runCount + '</strong></div><div class="program-summary-item"><span>TOTAL RUN VOLUME</span><strong>' +
       fmt(totalKm, 1) + ' km</strong></div><div class="program-summary-item"><span>STRENGTH SESSIONS</span><strong>' +
@@ -1925,14 +1965,27 @@
   }
 
   function loadRaceForm() {
-    if (!state.race) return;
-    $("#raceName").value = state.race.name || "";
-    $("#raceDate").value = state.race.date || "";
-    $("#raceDistance").value = String(state.race.distance || 42195);
-    $("#raceTarget").value = state.race.target || "";
-    $("#planRaceDate").value = state.race.date || "";
+    const race = state.race || {};
+    $("#raceName").value = race.name || "";
+    $("#raceDate").value = race.date || "";
+    $("#raceDistance").value = String(race.distance || 42195);
+    $("#raceTarget").value = race.target || "";
+    $("#planRaceDate").value = race.date || "";
+    $("#planTargetTime").value = race.target || "";
+    const savedBests = Array.isArray(race.personalBests) ? race.personalBests : (race.personalBest ? [race.personalBest] : []);
+    const targetDistance = Number(race.distance || 42195);
+    const pb = savedBests.length
+      ? savedBests.slice().sort((a, b) =>
+          Math.abs(Math.log(Number(a.distance) / targetDistance)) -
+          Math.abs(Math.log(Number(b.distance) / targetDistance))
+        )[0]
+      : (race.personalBest || {});
+    $("#pbDistance").value = String(pb.distance || 5000);
+    $("#pbTime").value = pb.time || "";
+    $("#pbDate").value = pb.date || "";
     updateProgramDurationPreview();
     renderRace();
+    renderPlanPerformanceProjection();
   }
   function parseTime(value) {
     if (!value) return null;
@@ -1945,6 +1998,240 @@
     const n = Math.round(secondsPerKm);
     return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
   }
+
+  function goalDistanceMeters(goal, fallback) {
+    const map = { "5k": 5000, "10k": 10000, half: 21097.5, marathon: 42195, ultra: 50000 };
+    return map[goal] || Number(fallback) || null;
+  }
+
+  function getBestGarminEffort(targetMeters) {
+    const cutoff = dateAdd(today(), -365);
+    let candidates = (state.history || []).filter((item) => {
+      const distance = num(item.distance), duration = num(item.duration);
+      return getDate(item) && distance >= 3000 && distance <= 100000 &&
+        duration > 0 && getDate(item) >= cutoff && getDate(item) <= today();
+    });
+    if (candidates.length < 2) {
+      candidates = (state.history || []).filter((item) => {
+        const distance = num(item.distance), duration = num(item.duration);
+        return getDate(item) && distance >= 3000 && distance <= 100000 && duration > 0;
+      });
+    }
+    if (!candidates.length || !targetMeters) return null;
+
+    const trail = (item) => /trail/.test(String(item.activitySubType || item.subActivityType || item.activityType || "").toLowerCase());
+    if (targetMeters <= 42195) {
+      const road = candidates.filter((item) => !trail(item));
+      if (road.length >= 2) candidates = road;
+    }
+
+    const valid = candidates.map((item) => {
+      const distance = Number(item.distance), duration = Number(item.duration);
+      return Object.assign({}, item, {
+        _equivalentSeconds: duration * Math.pow(targetMeters / distance, 1.06),
+        _isRaceResult: String(item.eventType || "").toLowerCase() === "race" ||
+          /\b(race|marathon|half marathon|10k|5k|ultra)\b/i.test(String(item.activityName || ""))
+      });
+    }).filter((item) => Number.isFinite(item._equivalentSeconds) && item._equivalentSeconds > 0);
+    const raceResults = valid.filter((item) => item._isRaceResult);
+    const pool = raceResults.length ? raceResults : valid;
+    pool.sort((a, b) => a._equivalentSeconds - b._equivalentSeconds);
+    return pool.length ? {
+      activity: pool[0],
+      effortCount: pool.length,
+      candidates: pool,
+      usesRaceResult: raceResults.length > 0
+    } : null;
+  }
+
+  function calculateRaceProjection(targetMeters, pbOverride) {
+    if (!targetMeters || targetMeters <= 0) return null;
+    const savedPb = pbOverride || null;
+    const savedBests = state.race && Array.isArray(state.race.personalBests)
+      ? state.race.personalBests.filter((item) => Number(item.distance) > 0 && parseTime(item.time))
+      : (state.race && state.race.personalBest ? [state.race.personalBest] : []);
+    let source = null;
+    let equivalentSeconds = null;
+    let effortCount = 0;
+    let sourceDistance = null;
+    let sourceTime = null;
+    let sourceDate = "";
+    let sourceLabel = "";
+
+    if (savedPb && Number(savedPb.distance) > 0 && parseTime(savedPb.time)) {
+      source = savedPb;
+      sourceDistance = Number(savedPb.distance);
+      sourceTime = parseTime(savedPb.time);
+      sourceDate = savedPb.date || "";
+      sourceLabel = "User-confirmed PB";
+      equivalentSeconds = sourceTime * Math.pow(targetMeters / sourceDistance, 1.06);
+      effortCount = 1;
+    } else if (savedBests.length) {
+      // Prefer the closest saved PB distance to the target event to reduce long extrapolations.
+      savedBests.sort((a, b) =>
+        Math.abs(Math.log(Number(a.distance) / targetMeters)) -
+        Math.abs(Math.log(Number(b.distance) / targetMeters))
+      );
+      source = savedBests[0];
+      sourceDistance = Number(source.distance);
+      sourceTime = parseTime(source.time);
+      sourceDate = source.date || "";
+      sourceLabel = "Saved personal best · " + fmt(sourceDistance / 1000, 2) + " km";
+      equivalentSeconds = sourceTime * Math.pow(targetMeters / sourceDistance, 1.06);
+      effortCount = savedBests.length;
+    } else {
+      const best = getBestGarminEffort(targetMeters);
+      if (!best) return null;
+      const activity = best.activity;
+      source = activity;
+      sourceDistance = Number(activity.distance);
+      sourceTime = Number(activity.duration);
+      sourceDate = getDate(activity);
+      sourceLabel = best.usesRaceResult ? "Recent Garmin race result" : "Best eligible Garmin running activity";
+      equivalentSeconds = Number(activity._equivalentSeconds);
+      effortCount = best.effortCount;
+    }
+
+    if (!Number.isFinite(equivalentSeconds) || equivalentSeconds <= 0) return null;
+    const insight = state.history.length ? historyInsights(state.history) : null;
+    const baseline = insight ? weeklyTrainingBaseline(state.history) : null;
+    const recentKm = baseline ? baseline.baseKm : 0;
+    const activeWeeks = insight ? insight.latest8.filter((week) => week.distanceKm > 0).length : 0;
+
+    let readinessMargin = .035;
+    if (targetMeters >= 40000) readinessMargin = recentKm < 25 ? .10 : recentKm < 40 ? .075 : recentKm < 55 ? .05 : .035;
+    else if (targetMeters >= 20000) readinessMargin = recentKm < 20 ? .075 : recentKm < 35 ? .05 : .035;
+    else if (targetMeters >= 10000) readinessMargin = recentKm < 15 ? .055 : recentKm < 30 ? .035 : .025;
+    else readinessMargin = recentKm < 15 ? .04 : .025;
+
+    const realisticSeconds = equivalentSeconds * (1 + readinessMargin);
+    const fastSeconds = equivalentSeconds * (1 + readinessMargin * .25);
+    const conservativeSeconds = equivalentSeconds * (1 + readinessMargin + .06);
+    const confidence = effortCount >= 8 && activeWeeks >= 6 && recentKm >= (targetMeters >= 40000 ? 35 : 20)
+      ? "GOOD"
+      : effortCount >= 4 && activeWeeks >= 4
+        ? "MODERATE"
+        : "LIMITED";
+
+    return {
+      targetMeters, equivalentSeconds, realisticSeconds, fastSeconds, conservativeSeconds,
+      confidence, effortCount, activeWeeks, recentWeeklyKm: recentKm,
+      sourceLabel, sourceDistance, sourceTime, sourceDate,
+      sourceName: source && source.activityName ? source.activityName : "",
+      readinessMargin
+    };
+  }
+
+  function targetFeasibility(targetSeconds, projection) {
+    if (!targetSeconds || !projection) return "";
+    const ratio = targetSeconds / projection.realisticSeconds;
+    if (ratio < .92) return "Very ambitious relative to current evidence";
+    if (ratio < .97) return "Stretch goal · requires strong race-specific development";
+    if (ratio <= 1.03) return "Aligned with the current realistic projection";
+    if (ratio <= 1.10) return "Conservative target relative to the current projection";
+    return "Very conservative compared with the current projection";
+  }
+
+  function renderPlanPerformanceProjection() {
+    const node = $("#planPerformanceProjection");
+    const useButton = $("#useProjectionTargetPlan");
+    if (!node) return;
+    const targetMeters = goalDistanceMeters($("#planGoal").value, state.race && state.race.distance);
+    const projection = targetMeters ? calculateRaceProjection(targetMeters) : null;
+    if (!projection) {
+      node.textContent = state.history.length
+        ? "No suitable PB or running effort is available for this distance yet. Enter a current PB in Race Center."
+        : "Analyze your Garmin history to see a realistic finish-time projection.";
+      if (useButton) useButton.disabled = true;
+      return;
+    }
+    const targetText = $("#planTargetTime").value.trim() || (state.race && state.race.target) || "";
+    const targetSeconds = parseTime(targetText);
+    const feasibility = targetSeconds ? " · " + targetFeasibility(targetSeconds, projection) : "";
+    node.innerHTML = '<strong>' + esc(secondsToDuration(projection.realisticSeconds)) +
+      '</strong> realistic estimate · range ' + esc(secondsToDuration(projection.fastSeconds)) +
+      '–' + esc(secondsToDuration(projection.conservativeSeconds)) +
+      ' · confidence ' + esc(projection.confidence) + feasibility +
+      '<br><span>Evidence: ' + esc(projection.sourceLabel) + ' · ' +
+      fmt(projection.sourceDistance / 1000, 2) + ' km in ' + esc(secondsToDuration(projection.sourceTime)) +
+      (projection.sourceDate ? ' · ' + esc(projection.sourceDate) : '') +
+      ' · recent baseline ' + fmt(projection.recentWeeklyKm, 1) + ' km/week.</span>';
+    if (useButton) useButton.disabled = false;
+  }
+
+  function renderRacePerformance() {
+    const race = state.race || {};
+    const targetMeters = Number($("#raceDistance").value || race.distance || 42195);
+    const pb = race.personalBest || null;
+    const savedBests = Array.isArray(race.personalBests) ? race.personalBests : (pb ? [pb] : []);
+    const summary = $("#personalBestSummary");
+    if (summary) {
+      summary.textContent = savedBests.length
+        ? savedBests.length + " saved PB record(s) across " +
+          savedBests.map((item) => fmt(Number(item.distance) / 1000, 2) + " km · " + item.time).join(" | ") +
+          ". Select or save another distance; records are stored locally."
+        : state.history.length
+          ? "No manual PB saved. RunLab can use eligible Garmin running activities as performance evidence; verify the source before treating it as an official PB."
+          : "No current PB saved yet. Enter a verified PB or analyze Garmin history to use recorded running activities as a reference.";
+    }
+    const records = $("#personalBestRecords");
+    if (records) records.innerHTML = savedBests.length
+      ? savedBests.slice().sort((a, b) => Number(a.distance) - Number(b.distance)).map((item) =>
+          '<div class="pb-record-item"><strong>' + fmt(Number(item.distance) / 1000, 2) + ' km</strong><span>' +
+          esc(item.time) + '</span><small>' + esc(item.date || "Date not recorded") + '</small></div>'
+        ).join("")
+      : "";
+    const projection = calculateRaceProjection(targetMeters);
+    const output = $("#raceProjection");
+    const confidence = $("#raceProjectionConfidence");
+    const apply = $("#useProjectionTargetRace");
+    if (!output) return;
+    if (!projection) {
+      output.textContent = "No eligible PB or Garmin running effort is available yet. Save a PB or analyze Garmin history.";
+      if (confidence) confidence.textContent = "WAITING FOR DATA";
+      if (apply) apply.disabled = true;
+      return;
+    }
+    if (confidence) confidence.textContent = projection.confidence + " CONFIDENCE";
+    const targetSeconds = parseTime(race.target);
+    const assessment = targetSeconds ? targetFeasibility(targetSeconds, projection) : "Set a target finish time to compare goal feasibility.";
+    output.innerHTML =
+      '<div class="projection-time">' + esc(secondsToDuration(projection.realisticSeconds)) + '</div>' +
+      '<strong>Estimated realistic finish</strong><br>' +
+      'Indicative range: ' + esc(secondsToDuration(projection.fastSeconds)) + '–' +
+      esc(secondsToDuration(projection.conservativeSeconds)) + '<br>' +
+      'Equivalent performance: ' + esc(secondsToDuration(projection.equivalentSeconds)) + '<br>' +
+      'Evidence: ' + esc(projection.sourceLabel) +
+      (projection.sourceName ? ' · ' + esc(projection.sourceName) : '') + ' · ' +
+      fmt(projection.sourceDistance / 1000, 2) + ' km in ' + esc(secondsToDuration(projection.sourceTime)) +
+      (projection.sourceDate ? ' · ' + esc(projection.sourceDate) : '') + '<br>' +
+      'Training context: ' + fmt(projection.recentWeeklyKm, 1) + ' km/week · ' +
+      projection.activeWeeks + '/8 recent active weeks · ' + projection.effortCount + ' eligible efforts.<br>' +
+      '<strong>Goal assessment:</strong> ' + esc(assessment) +
+      '<br><small>Model uses Riegel distance equivalency plus a conservative volume-readiness margin. This is an estimate, not a guarantee or medical assessment.</small>';
+    if (apply) apply.disabled = false;
+  }
+
+  function applyProjectedTarget(targetId) {
+    const distance = targetId === "plan"
+      ? Number(goalDistanceMeters($("#planGoal").value, state.race && state.race.distance) || 42195)
+      : Number((state.race && state.race.distance) || $("#raceDistance").value || 42195);
+    const projection = calculateRaceProjection(distance);
+    if (!projection) { notify("No suitable PB or Garmin effort is available for a projection.", "error"); return; }
+    const target = secondsToDuration(projection.realisticSeconds);
+    $("#planTargetTime").value = target;
+    $("#raceTarget").value = target;
+    $("#raceDistance").value = String(distance);
+    state.race = Object.assign({}, state.race || {}, {
+      distance, target,
+      date: $("#planRaceDate").value || (state.race && state.race.date) || ""
+    });
+    writeLocal("runlab_race_goal_v1", state.race);
+    renderRace();
+    renderPlanPerformanceProjection();
+    notify("Realistic projected finish time copied into your race goal.", "success");
+  }
+
   function renderRace() {
     const race = state.race;
     if (!race) {
@@ -1952,6 +2239,8 @@
       $("#raceCountdownText").textContent = "Add an event date to start your countdown.";
       $("#racePace").textContent = "—:—";
       $("#raceGoalDetails").textContent = "Set a finish-time goal to calculate target pace.";
+      renderRacePerformance();
+      renderChecklist();
       return;
     }
     const distance = Number(race.distance);
@@ -1962,33 +2251,85 @@
     const targetPace = targetSeconds && distance ? targetSeconds / (distance / 1000) : null;
     $("#racePace").textContent = targetPace ? formatPace(targetPace) : "—:—";
     $("#raceGoalDetails").textContent = targetPace ? "Goal finish " + race.target + " over " + fmt(distance / 1000, 2) + " km · average target pace " + formatPace(targetPace) + " min/km." : "Enter a target finish time in HH:MM:SS.";
+    renderRacePerformance();
     renderChecklist();
   }
+
+  function savePersonalBest() {
+    const distance = Number($("#pbDistance").value);
+    const time = $("#pbTime").value.trim();
+    const achieved = $("#pbDate").value;
+    if (!distance || !parseTime(time)) {
+      notify("Enter a PB distance and valid time in HH:MM:SS.", "error");
+      return;
+    }
+    const record = { distance, time, date: achieved, source: "user-confirmed" };
+    const bests = Array.isArray(state.race && state.race.personalBests)
+      ? state.race.personalBests.slice()
+      : (state.race && state.race.personalBest ? [state.race.personalBest] : []);
+    const existing = bests.findIndex((item) => Number(item.distance) === distance);
+    if (existing >= 0) bests[existing] = record;
+    else bests.push(record);
+    bests.sort((a, b) => Number(a.distance) - Number(b.distance));
+    state.race = Object.assign({}, state.race || {}, { personalBest: record, personalBests: bests });
+    writeLocal("runlab_race_goal_v1", state.race);
+    renderRace();
+    renderPlanPerformanceProjection();
+    notify("Current PB saved locally and linked to Training Plan projections.", "success");
+  }
+
   function saveRace(event) {
     event.preventDefault();
-    state.race = {
+    state.race = Object.assign({}, state.race || {}, {
       name: $("#raceName").value.trim(),
       date: $("#raceDate").value,
       distance: Number($("#raceDistance").value),
       target: $("#raceTarget").value.trim()
-    };
+    });
     if (state.race.target && !parseTime(state.race.target)) { notify("Use target time format HH:MM:SS.", "error"); return; }
     writeLocal("runlab_race_goal_v1", state.race);
     $("#planRaceDate").value = state.race.date || "";
+    $("#planTargetTime").value = state.race.target || "";
+    const planGoalForDistance = { 5000: "5k", 10000: "10k", 21097.5: "half", 42195: "marathon", 50000: "ultra" };
+    if (planGoalForDistance[state.race.distance]) $("#planGoal").value = planGoalForDistance[state.race.distance];
     updateProgramDurationPreview();
     renderRace();
+    renderPlanPerformanceProjection();
     notify("Race goal saved on this device.", "success");
   }
   function calculatePrediction() {
+    const targetMeters = Number((state.race && state.race.distance) || $("#raceDistance").value || 42195);
     const pbDistance = Number($("#pbDistance").value);
     const pbSeconds = parseTime($("#pbTime").value);
-    if (!pbSeconds) { notify("Enter a PB time using HH:MM:SS.", "error"); return; }
-    if (!state.race) { notify("Save a race goal first.", "error"); return; }
-    const targetMeters = Number(state.race.distance);
-    // Riegel equivalency: T2 = T1 × (D2 / D1)^1.06. It is a model, not a promise.
-    const predicted = pbSeconds * Math.pow(targetMeters / pbDistance, 1.06);
-    const raceDistanceKm = targetMeters / 1000;
-    $("#racePrediction").textContent = "Riegel-equivalent estimate: " + secondsToDuration(predicted) + " (" + formatPace(predicted / raceDistanceKm) + " min/km). Based on your manually entered " + fmt(pbDistance / 1000, 2) + " km PB. This is a simple distance-equivalency model, not a race prediction or guarantee.";
+    let pbOverride = null;
+    if (pbSeconds) {
+      pbOverride = {
+        distance: pbDistance,
+        time: $("#pbTime").value.trim(),
+        date: $("#pbDate").value,
+        source: "user-entered"
+      };
+    }
+    const projection = calculateRaceProjection(targetMeters, pbOverride);
+    if (!projection) {
+      notify("Enter a current PB or analyze Garmin history to produce a performance projection.", "error");
+      return;
+    }
+    if (pbOverride && pbOverride.source === "user-entered") {
+      $("#racePrediction").textContent = "Riegel-equivalent estimate: " +
+        secondsToDuration(projection.equivalentSeconds) + " (" +
+        formatPace(projection.equivalentSeconds / (targetMeters / 1000)) +
+        " min/km). Based on your entered " + fmt(pbDistance / 1000, 2) +
+        " km PB. The realistic projection adds a training-volume readiness margin.";
+    } else {
+      $("#racePrediction").textContent = "Garmin-based equivalent estimate: " +
+        secondsToDuration(projection.equivalentSeconds) + " (" +
+        formatPace(projection.equivalentSeconds / (targetMeters / 1000)) +
+        " min/km), using " + projection.sourceLabel + ". " +
+        "The projection is adjusted conservatively for your recent training volume.";
+    }
+    renderRacePerformance();
+    renderPlanPerformanceProjection();
   }
   const CHECK_ITEMS = [
     "Consistent easy mileage block",
@@ -2340,6 +2681,7 @@
     all("#trainingGeneratorForm input, #trainingGeneratorForm select").forEach((field) => {
       field.addEventListener("change", () => { syncAthleteProfileFromForm(); });
     });
+    $("#planTargetTime").value = (state.race && state.race.target) || "";
     $("#athleteLthr").addEventListener("input", () => {
       state.athleteProfile.lthrSource = "user-confirmed";
       $("#lthrSourceLabel").textContent = "bpm · manually confirmed by you";
@@ -2351,6 +2693,37 @@
     $("#planToday").addEventListener("click", () => { state.selectedPlanWeek = mondayOf(today()); renderTrainingPlan(); });
     $("#raceForm").addEventListener("submit", saveRace);
     $("#calculatePrediction").addEventListener("click", calculatePrediction);
+    $("#savePersonalBest").addEventListener("click", savePersonalBest);
+    $("#useProjectionTargetRace").addEventListener("click", () => applyProjectedTarget("race"));
+    $("#useProjectionTargetPlan").addEventListener("click", () => applyProjectedTarget("plan"));
+    $("#planTargetTime").addEventListener("input", () => {
+      const value = $("#planTargetTime").value.trim();
+      if (state.race && (!value || parseTime(value))) state.race.target = value;
+      renderPlanPerformanceProjection();
+    });
+    $("#planTargetTime").addEventListener("change", () => {
+      const value = $("#planTargetTime").value.trim();
+      if (state.race && (!value || parseTime(value))) {
+        state.race.target = value;
+        writeLocal("runlab_race_goal_v1", state.race);
+        $("#raceTarget").value = value;
+        renderRace();
+      }
+    });
+    $("#planGoal").addEventListener("change", renderPlanPerformanceProjection);
+    $("#raceDistance").addEventListener("change", () => {
+      if (state.race) state.race.distance = Number($("#raceDistance").value);
+      renderRace();
+      renderPlanPerformanceProjection();
+    });
+    $("#raceTarget").addEventListener("input", () => {
+      if (!state.race) return;
+      state.race.target = $("#raceTarget").value.trim();
+      renderRace();
+      renderPlanPerformanceProjection();
+    });
+    $("#pbDistance").addEventListener("change", renderRacePerformance);
+    $("#pbTime").addEventListener("input", renderRacePerformance);
     $("#recoveryRefresh").addEventListener("click", () => loadRecoveryV2(true));
     $("#refreshButton").addEventListener("click", () => loadDashboardInsights(true));
     $("#overviewRefresh").addEventListener("click", () => loadDashboardInsights(true));

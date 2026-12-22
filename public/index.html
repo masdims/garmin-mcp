@@ -10,9 +10,9 @@
   <title>Garmin RunLab</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=20261222-all-running-v12">
-  <script src="/app.js?v=20261222-all-running-v12" defer></script>
-  <script src="/v2.js?v=20261222-all-running-v12" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261222-goal-performance-v13">
+  <script src="/app.js?v=20261222-goal-performance-v13" defer></script>
+  <script src="/v2.js?v=20261222-goal-performance-v13" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -234,7 +234,12 @@
                 <label>Program focus<select id="planGoal"><option value="base">Aerobic base & consistency</option><option value="5k">5K performance</option><option value="10k">10K performance</option><option value="half">Half marathon</option><option value="marathon">Marathon</option><option value="ultra">Trail / ultra endurance</option></select></label>
                 <label>Race date (optional)<input id="planRaceDate" type="date"><small>Program duration is calculated automatically through this date.</small></label>
                 <label>Program duration<div class="auto-duration-card" id="planDurationAuto" aria-live="polite">8 weeks · General development block</div><small>Automatically calculated from today to race day, including partial weeks.</small></label>
+                <label>Target finish time / PB goal (HH:MM:SS)<input id="planTargetTime" type="text" inputmode="numeric" placeholder="04:00:00" pattern="[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]"><small>Personal best goal · synced with Race Center.</small></label>
                 <label>Running days / week<select id="runDaysPerWeek"><option value="3">3 days</option><option value="4">4 days</option><option value="5" selected>5 days</option><option value="6">6 days</option></select></label>
+              </div>
+              <div class="plan-projection-strip">
+                <div><p class="eyebrow">GARMIN-BASED PERFORMANCE OUTLOOK</p><div id="planPerformanceProjection">Analyze your Garmin history to see a realistic finish-time projection.</div></div>
+                <button class="button button-outline" id="useProjectionTargetPlan" type="button" disabled>Use projected target</button>
               </div>
               <div class="generator-options">
                 <label class="generator-check"><input id="includeStrength" type="checkbox" checked><span><strong>Include strength sessions</strong><small>Default: Monday and Friday, with no running scheduled on those days when using a 5-day plan.</small></span></label>
@@ -291,11 +296,24 @@
         </section>
 
         <section class="page-view" id="view-race">
-          <div class="page-heading"><div><p class="eyebrow">GOALS · PB · RACE DAY</p><h1>Race center</h1><p class="page-subtitle">Set a goal, calculate target pace and track your event countdown.</p></div><span class="date-chip">RUN YOUR RACE</span></div>
+          <div class="page-heading"><div><p class="eyebrow">GOALS · PB · RACE DAY</p><h1>Race center</h1><p class="page-subtitle">Manage race goals and PB records, compare realistic performance projections, and prepare for race day.</p></div><span class="date-chip">RUN YOUR RACE</span></div>
           <div class="race-hero"><div><p class="eyebrow">YOUR NEXT FINISH LINE</p><h2 id="raceCountdown">Choose your next race.</h2><p id="raceCountdownText">Add an event date to start your countdown.</p></div><div class="race-flag">FINISH<br><span>STRONG</span></div></div>
           <div class="content-grid v2-grid">
             <section class="panel"><div class="panel-heading"><div><p class="eyebrow">RACE GOAL</p><h2>Event setup</h2></div></div><form id="raceForm" class="race-form"><label>Race name<input id="raceName" type="text" maxlength="60" placeholder="e.g. Jakarta Marathon"></label><label>Race date<input id="raceDate" type="date"></label><label>Distance<select id="raceDistance"><option value="5000">5K</option><option value="10000">10K</option><option value="21097.5">Half Marathon</option><option value="42195" selected>Marathon</option><option value="50000">50K Ultra</option></select></label><label>Target finish time (HH:MM:SS)<input id="raceTarget" type="text" placeholder="04:00:00" pattern="[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]"></label><button class="button button-primary" type="submit">Save race goal</button></form></section>
-            <section class="panel race-pace-panel"><div class="panel-heading"><div><p class="eyebrow">TARGET PACING</p><h2>Race pace calculator</h2></div><span class="section-meta">CALCULATED</span></div><div class="race-pace-result"><strong id="racePace">—:—</strong><span>MIN / KM</span></div><div id="raceGoalDetails" class="race-goal-details">Set a finish-time goal to calculate target pace.</div><div class="pace-input-row"><label>Manual PB distance<select id="pbDistance"><option value="5000">5K</option><option value="10000">10K</option><option value="21097.5">Half marathon</option><option value="42195">Marathon</option></select></label><label>PB time (HH:MM:SS)<input id="pbTime" type="text" placeholder="00:22:50"></label><button class="button button-outline" id="calculatePrediction" type="button">Estimate</button></div><div id="racePrediction" class="prediction-result">Add a recent PB to estimate an equivalent performance using the Riegel formula (exponent 1.06).</div></section>
+            <section class="panel race-pace-panel"><div class="panel-heading"><div><p class="eyebrow">TARGET PACING</p><h2>Race pace calculator</h2></div><span class="section-meta">CALCULATED</span></div><div class="race-pace-result"><strong id="racePace">—:—</strong><span>MIN / KM</span></div><div id="raceGoalDetails" class="race-goal-details">Set a finish-time goal to calculate target pace.</div><div class="pb-entry-grid">
+              <label>Current PB distance<select id="pbDistance"><option value="5000">5K</option><option value="10000">10K</option><option value="21097.5">Half marathon</option><option value="42195">Marathon</option><option value="50000">50K</option></select></label>
+              <label>Current PB time<input id="pbTime" type="text" inputmode="numeric" placeholder="00:22:50" pattern="[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]"></label>
+              <label>PB date (optional)<input id="pbDate" type="date"></label>
+            </div>
+            <div class="pb-actions"><button class="button button-outline" id="savePersonalBest" type="button">Save current PB</button><button class="button button-outline" id="calculatePrediction" type="button">Estimate from PB</button></div>
+            <div id="personalBestSummary" class="prediction-result">No current PB saved yet. You can enter a verified PB or use Garmin activity analysis as a reference.</div>
+            <div id="personalBestRecords" class="pb-record-list" aria-live="polite"></div>
+            <div id="racePrediction" class="prediction-result">Riegel-equivalent estimate will appear here after a PB or eligible Garmin activity is available.</div>
+            <div class="race-projection-card">
+              <div class="projection-card-heading"><div><p class="eyebrow">DATA-BASED RACE OUTLOOK</p><strong>Realistic finish-time projection</strong></div><span id="raceProjectionConfidence" class="section-meta">WAITING FOR DATA</span></div>
+              <div id="raceProjection" class="race-projection-result">Analyze your Garmin running history or enter a current PB to estimate your race performance.</div>
+              <button class="button button-outline" id="useProjectionTargetRace" type="button" disabled>Use realistic projection as target</button>
+            </div></section>
           </div>
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">RACE CHECKLIST</p><h2>Preparation milestones</h2></div><span class="section-meta">LOCAL CHECKLIST</span></div><div class="race-checklist" id="raceChecklist"></div></section>
         </section>
