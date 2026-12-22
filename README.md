@@ -287,7 +287,7 @@ RunLab connects to the Worker using OAuth 2.1 Authorization Code + PKCE and call
 - Android: open the app URL in Chrome and choose *Install app* (or *Add to Home screen*).
 - iPhone/iPad: open the app URL in Safari, tap *Share*, then *Add to Home Screen*.
 
-The RunLab V2 PWA includes an overview, activity search and detail (including FIT splits and sampled GPS route when Garmin provides it), performance trends, HR-zone distribution, activity training-load summaries, recovery history, a transparent rule-based coach signal review, a device-local training calendar, and a race pace/countdown center. Planned sessions and race goals remain local to the browser because Garmin Personal API access is read-only. The coach signal review is a transparent heuristic, not Garmin Training Readiness or a medical assessment; race equivalency uses the Riegel formula as an estimate, not a guarantee.
+The RunLab V2 PWA includes an overview, activity search and detail (including FIT splits and sampled GPS route when Garmin provides it), performance trends, HR-zone distribution, activity training-load summaries, recovery history, a transparent rule-based coach signal review, a device-local training calendar, and a race pace/countdown center. Planned sessions and race goals remain local to the browser. An optional separately hosted upload bridge can create and schedule supported running workouts in Garmin Connect; see the setup below. The coach signal review is a transparent heuristic, not Garmin Training Readiness or a medical assessment; race equivalency uses the Riegel formula as an estimate, not a guarantee.
 
 The app stores its OAuth access/refresh token in this browser's local storage to keep the device connected. Use the Connection page to remove that local session on a shared device. The Garmin Personal API key remains a Cloudflare Worker Secret.
 
@@ -331,12 +331,12 @@ The client opens `/authorize` in your browser: sign in through Cloudflare Access
   - The form carries a single-use handle bound to the browser and cannot be embedded in another site.
   - Only requests carrying the Access identity for this application's AUD can reach it. The Worker fails closed with 403 if `ACCESS_AUD` is missing or does not match `ctx.access.aud`.
 - **Secrets:** the Garmin key only lives in the Worker's secrets. MCP clients never see it, and it never appears in logs or responses.
-- **Read-only:** the Personal API cannot write, and the server only sends `GET` requests.
+- **Personal API reads:** Garmin data retrieval uses the read-only Personal API. The optional workout upload is a separate write path through a self-hosted community bridge and is not part of the official Personal API.
 - **Personal use:** the Personal API is for the key's owner. This server is meant for a single user and should not be shared with others.
 
 ## Limits
 
-- **What the Personal API doesn't offer:** Training Readiness, VO2 max, race predictions, devices, gear, courses, or uploading workouts. It is read-only and on demand, with no webhooks.
+- **What the Personal API doesn't offer:** Training Readiness, VO2 max, race predictions, devices, gear, courses, or uploading workouts. Data retrieval is read-only and on demand, with no webhooks. Workout upload is available only when the optional bridge described below is configured.
 - **Rate limits:** Garmin publishes none. The server makes the requests for a range one after another, and `groupBy` scans at most 1,000 activities (10 requests).
 - **CPU:** decoding a long FIT file takes more than the 10 ms of CPU per request of the Workers Free plan. The heaviest FIT file tested in production used 157 ms and worked.
 - **Cost:** a single user's KV and Workers usage fits comfortably in Cloudflare's free tier.
@@ -361,3 +361,80 @@ The client opens `/authorize` in your browser: sign in through Cloudflare Access
 ## License
 
 [MIT](LICENSE) © Iván Barcia
+
+## Uploading RunLab sessions to Garmin Connect
+
+The Personal API remains read-only. Workout creation is provided separately by the `garmin-upload-bridge/` directory, which uses the community-maintained `python-garminconnect` package. This is **not an official Garmin API integration** and may stop working if Garmin changes its web services. Review the package and its security model before enabling it.
+
+### What the RunLab UI uploads
+
+- **Upload this week to Garmin** sends eligible future running sessions from the currently selected week, one at a time.
+- Each session also has an individual Upload / Retry action.
+- Successful sessions are marked **Scheduled in Garmin** only after the bridge confirms the workout was created and scheduled on the Garmin Connect calendar.
+- A scheduled workout is not proof it has reached a watch. Open Garmin Connect and sync the compatible device.
+- Rest days, strength sessions, race-day entries, variable-repetition sessions, distance-recovery intervals and ambiguous hill/stride structures are not uploaded automatically. They remain visible in RunLab and are marked for review rather than being simplified silently.
+- Upload IDs are stored in the browser and in the bridge's SQLite database. Repeating the same session upload reuses the existing Garmin workout instead of creating another copy. Interrupted/uncertain uploads require a manual Garmin Connect check before retrying.
+
+### 1. Authenticate Garmin on the bridge host
+
+Run the bridge on a trusted server you control. Do not expose Garmin credentials or the token store to the browser, Worker logs, Git, or a public repository.
+
+```bash
+cd garmin-upload-bridge
+cp .env.example .env
+openssl rand -hex 32
+# Paste the generated value into GARMIN_BRIDGE_TOKEN in .env
+docker compose build
+docker compose run --rm --entrypoint python garmin-upload-bridge /app/bootstrap_auth.py
+```
+
+The bootstrap command prompts for the Garmin email, password and MFA code in the terminal. It stores the refreshable token in the persistent Docker volume; the password is not written to the Compose environment. Treat `/data/.garminconnect/garmin_tokens.json` as a password.
+
+Start the bridge:
+
+```bash
+docker compose up -d
+docker compose logs -f garmin-upload-bridge
+```
+
+The service listens only inside the Docker network `garmin-upload-net`; it does not publish a public host port.
+
+### 2. Expose the bridge through a private Cloudflare Tunnel route
+
+Attach the existing `cloudflared` container to the bridge network:
+
+```bash
+docker network connect garmin-upload-net cloudflared
+```
+
+Add a tunnel ingress hostname that routes to:
+
+```text
+http://garmin-upload-bridge:8788
+```
+
+Use a dedicated HTTPS hostname, for example `garmin-upload.<your-domain>`. Do not expose port 8788 directly to the Internet. The bridge additionally requires the shared Bearer token for every request.
+
+### 3. Configure the Garmin MCP Worker
+
+Set `GARMIN_UPLOAD_BRIDGE_URL` to the HTTPS tunnel hostname in the Worker's Variables and Secrets settings. Then set the same secret used in the bridge `.env`:
+
+```bash
+pnpm wrangler secret put GARMIN_UPLOAD_BRIDGE_TOKEN
+```
+
+Deploy the Worker:
+
+```bash
+pnpm check && pnpm run deploy
+```
+
+Reconnect or reload RunLab. In Training Plan → Session List, wait for the bridge status to show **Upload bridge is ready**. The upload buttons stay disabled until the Worker can reach the bridge and the Garmin token store is present.
+
+### Troubleshooting
+
+- `The upload bridge is not configured`: set `GARMIN_UPLOAD_BRIDGE_URL` and `GARMIN_UPLOAD_BRIDGE_TOKEN` on the Worker, then redeploy.
+- `The bridge is reachable, but Garmin authentication is not initialized`: rerun the interactive `bootstrap_auth.py` command.
+- `schedule failed`: the workout was created, but not placed on the calendar. Retry the session; the bridge reuses the saved workout ID.
+- `Verify in Garmin`: an earlier request may have been interrupted after Garmin accepted it. Check Garmin Connect before taking further action; the bridge intentionally blocks automatic duplicate creation.
+- A session marked `Needs workout review` has details the current translator cannot map without guessing. Edit the workout structure before uploading it again; do not assume all textual notes became Garmin workout steps.
