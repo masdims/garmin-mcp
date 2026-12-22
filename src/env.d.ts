@@ -2,6 +2,10 @@
 interface Env {
   /** Injected by OAuthProvider into the default handler. */
   OAUTH_PROVIDER: import("@cloudflare/workers-oauth-provider").OAuthHelpers;
+  /** Optional HTTPS endpoint for the self-hosted workout upload bridge. */
+  GARMIN_UPLOAD_BRIDGE_URL?: string;
+  /** Shared secret used only by this Worker and the upload bridge. */
+  GARMIN_UPLOAD_BRIDGE_TOKEN?: string;
 }
 
 declare namespace Cloudflare {
