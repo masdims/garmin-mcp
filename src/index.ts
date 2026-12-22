@@ -59,10 +59,18 @@ const apiHandler = {
 
       if (!auth.scope.includes(SCOPE)) return insufficientScope(auth, [SCOPE]);
 
-      const requestEnv = Object.assign({}, env, {
-        GARMIN_UPLOAD_SCOPE_GRANTED: auth.scope.includes(WORKOUT_WRITE_SCOPE),
-      });
-      const response = await mcpHandler(request, requestEnv, ctx);
+      // Require explicit write consent only for the two upload-bridge tools.
+      // The MCP server remains usable with the read-only scope for every other tool.
+      if (request.method === "POST" && !auth.scope.includes(WORKOUT_WRITE_SCOPE)) {
+        const rpc = await request.clone().json().catch(() => null) as
+          | { method?: string; params?: { name?: string } }
+          | null;
+        const toolName = rpc?.method === "tools/call" ? rpc.params?.name : undefined;
+        if (toolName === "runlab_training_upload_status" || toolName === "runlab_upload_training_session") {
+          return insufficientScope(auth, [WORKOUT_WRITE_SCOPE]);
+        }
+      }
+      const response = await mcpHandler(request, env, ctx);
       if (response.status >= 500) {
         const responseBody = await response.clone().text().catch(() => "");
         console.error("[garmin-mcp] MCP handler returned HTTP 5xx", {
