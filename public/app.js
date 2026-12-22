@@ -191,7 +191,7 @@
       authorize.searchParams.set("code_challenge", challenge);
       authorize.searchParams.set("code_challenge_method", "S256");
       authorize.searchParams.set("state", state);
-      authorize.searchParams.set("scope", "garmin:read offline_access");
+      authorize.searchParams.set("scope", "garmin:read garmin:workouts:write offline_access");
       authorize.searchParams.set("resource", metadata.resource.resource || RESOURCE_URL);
       window.location.assign(authorize.toString());
     } catch (error) {
