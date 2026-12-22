@@ -486,3 +486,23 @@ input[type=date]{color-scheme:dark}
 .coach-ai-prompts{padding-top:4px}
 .coach-ai-panel button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:760px){.coach-ai-daily-heading,.coach-ai-chat-heading,.coach-ai-chat-actions{align-items:flex-start;flex-direction:column}.coach-ai-chat-actions small{max-width:100%}.coach-ai-message{max-width:100%}}
+
+
+/* Garmin Connect workout upload controls */
+.training-upload-status{margin:10px 0 12px;line-height:1.55}
+.plan-upload-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:7px}
+.upload-status{display:inline-flex;align-items:center;border:1px solid rgba(128,145,158,.2);border-radius:999px;padding:3px 7px;color:#a7b2bb;font-size:8px;line-height:1.2}
+.upload-status.pending{color:#a7b2bb}
+.upload-status.uploading{color:#f1c27b;border-color:rgba(241,194,123,.28)}
+.upload-status.scheduled{color:var(--lime);border-color:rgba(184,227,106,.32);background:rgba(184,227,106,.06)}
+.upload-status.uploaded_not_scheduled,.upload-status.needs_review{color:#ffb36b;border-color:rgba(255,179,107,.28)}
+.upload-status.unsupported,.upload-status.failed{color:#ff9b85;border-color:rgba(255,123,87,.28)}
+.upload-status.not-applicable{color:#72808b}
+.upload-message{color:#ffb36b;font-size:8px;line-height:1.45;max-width:100%}
+.upload-session-action{color:var(--lime)!important;border-color:rgba(184,227,106,.3)!important}
+.upload-session-action:disabled{opacity:.45;cursor:not-allowed}
+#uploadTrainingWeekBtn{white-space:nowrap}
+@media(max-width:760px){
+  #uploadTrainingWeekBtn{width:100%;white-space:normal}
+  .plan-session-actions{flex-wrap:wrap}
+}
