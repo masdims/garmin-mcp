@@ -405,13 +405,22 @@
     const node = $("#recoveryDataCoverage");
     if (!node) return;
     const sources = snapshot && snapshot.sources ? snapshot.sources : {};
+    const latestDate = (rows) => rows.map(getDate).filter(Boolean).sort().at(-1) || null;
     const entries = [
-      ["HRV history", hrvRows.length, hrvRows.map(getDate).filter(Boolean).sort().at(-1), sourceErrors && sourceErrors.hrv],
-      ["Sleep history", sleepRows.length, sleepRows.map(getDate).filter(Boolean).sort().at(-1), sourceErrors && sourceErrors.sleep],
-      ["Daily summaries", sources.dailySummaries && sources.dailySummaries.records, sources.dailySummaries && sources.dailySummaries.latestDate, sources.dailySummaries && sources.dailySummaries.error],
-      ["Stress endpoint", sources.stress && sources.stress.records, sources.stress && sources.stress.latestDate, sources.stress && sources.stress.error],
-      ["Body Battery reports", sources.bodyBattery && sources.bodyBattery.records, sources.bodyBattery && sources.bodyBattery.latestDate, sources.bodyBattery && sources.bodyBattery.error],
-      ["Heart-rate fallback", sources.heartRateFallback && sources.heartRateFallback.records, sources.heartRateFallback && sources.heartRateFallback.latestDate, sources.heartRateFallback && sources.heartRateFallback.error]
+      {
+        name: "HRV history", records: hrvRows.length,
+        values: hrvRows.filter((row) => parseHrv(row).avg !== null).length,
+        latestDate: latestDate(hrvRows), error: sourceErrors && sourceErrors.hrv
+      },
+      {
+        name: "Sleep history", records: sleepRows.length,
+        values: sleepRows.filter((row) => parseSleep(row).sleep !== null).length,
+        latestDate: latestDate(sleepRows), error: sourceErrors && sourceErrors.sleep
+      },
+      { name: "Daily summaries", ...sources.dailySummaries },
+      { name: "Stress endpoint", ...sources.stress },
+      { name: "Body Battery reports", ...sources.bodyBattery },
+      { name: "Heart-rate fallback", ...sources.heartRateFallback, valueRecords: sources.heartRateFallback && sources.heartRateFallback.records }
     ];
     const freshness = snapshot && snapshot.dataFreshness;
     const snapshotError = sourceErrors && sourceErrors.snapshot;
@@ -423,13 +432,19 @@
         : "No daily wellness record was returned for this range.";
     node.innerHTML = '<div class="recovery-coverage-summary">' + esc(summary) + '</div>' +
       '<div class="recovery-coverage-grid">' + entries.map((entry) => {
-        const count = num(entry[1]) || 0;
-        const last = entry[2] ? dateLabel(entry[2], { day: "2-digit", month: "short" }) : "No date";
-        const errorText = entry[3] ? String(entry[3]) : "";
-        const status = errorText ? "error" : count ? "available" : "empty";
-        const statusLabel = errorText ? "API error" : count ? "Available" : "No records";
-        return '<div class="recovery-coverage-item ' + status + '"><div><strong>' + esc(entry[0]) +
-          '</strong><span>' + esc(statusLabel) + '</span></div><small>' + esc(count + " record(s) · latest " + last) +
+        const count = num(entry.records) || 0;
+        const values = num(entry.valueRecords) ?? num(entry.values) ?? count;
+        const last = entry.latestDate ? dateLabel(entry.latestDate, { day: "2-digit", month: "short" }) : "No date";
+        const errorText = entry.error ? String(entry.error) : "";
+        const status = errorText ? (values > 0 ? "partial" : "error") :
+          values > 0 ? "available" : count > 0 ? "no-values" : "empty";
+        const statusLabel = status === "partial" ? "Partial" :
+          status === "error" ? "API error" :
+          status === "available" ? "Available" :
+          status === "no-values" ? "No metric values" : "No records";
+        const detail = count + " record(s) · " + values + " with value(s) · latest " + last;
+        return '<div class="recovery-coverage-item ' + status + '"><div><strong>' + esc(entry.name) +
+          '</strong><span>' + esc(statusLabel) + '</span></div><small>' + esc(detail) +
           (errorText ? " · " + errorText : "") + '</small></div>';
       }).join("") + '</div>';
   }
