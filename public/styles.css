@@ -486,3 +486,18 @@ input[type=date]{color-scheme:dark}
 .coach-ai-prompts{padding-top:4px}
 .coach-ai-panel button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:760px){.coach-ai-daily-heading,.coach-ai-chat-heading,.coach-ai-chat-actions{align-items:flex-start;flex-direction:column}.coach-ai-chat-actions small{max-width:100%}.coach-ai-message{max-width:100%}}
+
+
+/* Recovery API coverage and freshness diagnostics */
+.recovery-coverage-panel{margin-top:14px}
+.recovery-coverage-summary{padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:#0e141a;color:var(--muted);font-size:9px;line-height:1.55}
+.recovery-coverage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}
+.recovery-coverage-item{min-width:0;padding:10px 11px;border:1px solid rgba(128,145,158,.14);border-radius:9px;background:#0e141a}
+.recovery-coverage-item>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.recovery-coverage-item strong{font-size:9px}
+.recovery-coverage-item span{font-size:8px;color:#9aa7b1;white-space:nowrap}
+.recovery-coverage-item.available span{color:var(--lime)}
+.recovery-coverage-item.empty span{color:#c0a16e}
+.recovery-coverage-item.error span{color:#ff9278}
+.recovery-coverage-item small{display:block;font-size:8px;line-height:1.5;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
+@media(max-width:760px){.recovery-coverage-grid{grid-template-columns:1fr 1fr}}
