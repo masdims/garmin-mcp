@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, dateWindows, daysBetween, isValidDate, today } from "../src/garmin/dates";
 import { downsample } from "../src/garmin/fit";
 import { MAX_RESULT_CHARS, jsonResult } from "../src/mcp/result";
-import { activityTotals, aggregate, sportOf, summarizeSleep } from "../src/mcp/summaries";
+import { activityTotals, aggregate, sportOf, summarizeDay, summarizeSleep } from "../src/mcp/summaries";
 
 describe("dates", () => {
   it("resolves today in the configured time zone", () => {
@@ -74,6 +74,64 @@ describe("downsample", () => {
 });
 
 describe("summaries", () => {
+  it("maps the flat Garmin DailyStats schema as well as nested fields", () => {
+    const row = summarizeDay({
+      calendarDate: "2026-12-20",
+      totalSteps: 8450,
+      dailyStepGoal: 10000,
+      totalDistanceMeters: 6120,
+      totalKilocalories: 2450,
+      activeKilocalories: 630,
+      restingHeartRate: 52,
+      minHeartRate: 48,
+      maxHeartRate: 154,
+      averageStressLevel: 37,
+      maxStressLevel: 72,
+      bodyBatteryHighestValue: 88,
+      bodyBatteryLowestValue: 24,
+      bodyBatteryChargedValue: 56,
+      bodyBatteryDrainedValue: 62,
+      moderateIntensityMinutes: 36,
+      vigorousIntensityMinutes: 14,
+    });
+    expect(row).toMatchObject({
+      calendarDate: "2026-12-20",
+      steps: 8450,
+      stepGoal: 10000,
+      distanceMeters: 6120,
+      totalCalories: 2450,
+      activeCalories: 630,
+      restingHeartRate: 52,
+      minHeartRate: 48,
+      maxHeartRate: 154,
+      avgStress: 37,
+      maxStress: 72,
+      bodyBatteryMin: 24,
+      bodyBatteryMax: 88,
+      bodyBatteryCharged: 56,
+      bodyBatteryDrained: 62,
+      moderateIntensityMinutes: 36,
+      vigorousIntensityMinutes: 14,
+    });
+  });
+
+  it("preserves nested legacy Garmin daily summary fields", () => {
+    const row = summarizeDay({
+      calendarDate: "2026-12-20",
+      movement: { steps: { value: 5000, goal: 7000, distanceInMeters: 3500 } },
+      heartRate: { restingValue: 51, minValue: 47, maxValue: 150 },
+      stress: { avgLevel: 32, maxLevel: 65 },
+      bodyBattery: { minValue: 25, maxValue: 80, chargedValue: 50, drainedValue: 55 },
+    });
+    expect(row).toMatchObject({
+      steps: 5000, stepGoal: 7000, distanceMeters: 3500,
+      restingHeartRate: 51, minHeartRate: 47, maxHeartRate: 150,
+      avgStress: 32, maxStress: 65,
+      bodyBatteryMin: 25, bodyBatteryMax: 80,
+      bodyBatteryCharged: 50, bodyBatteryDrained: 55,
+    });
+  });
+
   it("flattens a night of sleep", () => {
     const row = summarizeSleep({
       calendarDate: "2026-01-10",
