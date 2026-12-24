@@ -170,12 +170,15 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         // contain no resting-HR field. Check the latest available dates first.
         let heartRateRecord: Row | null = null;
         let heartRateError: string | undefined;
-        const needsHeartRate = [...byDate.values()].every((row) => numberOrNull(row.restingHeartRate) === null);
+        const dailyDates = latestFirst(dailyRows).slice(0, 7).map(dateKey);
+        const missingDailyDates = dailyDates.filter((date) =>
+          numberOrNull(byDate.get(date)?.restingHeartRate) === null,
+        );
+        const dates = [...new Set(missingDailyDates.length ? missingDailyDates : (
+          dailyDates.length ? [] : [range.end, addDays(range.end, -1), addDays(range.end, -2)]
+        ))].slice(0, 7);
+        const needsHeartRate = dates.length > 0;
         if (needsHeartRate) {
-          const candidates = latestFirst(dailyRows).map(dateKey);
-          const dates = [...new Set(candidates.length ? candidates : [
-            range.end, addDays(range.end, -1), addDays(range.end, -2),
-          ])].slice(0, 7);
           for (const date of dates) {
             try {
               const response = await garmin.getJson<unknown>("/wellness-service/wellness/dailyHeartRate", { date });
