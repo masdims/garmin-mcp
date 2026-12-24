@@ -172,7 +172,7 @@ describe("MCP server", () => {
         return Response.json({ data: [{ calendarDate: "2026-11-01", heartRate: {}, stress: {}, bodyBattery: {} }] });
       }
       if (url.pathname === "/usersummary-service/stats/stress/daily/2026-11-01/2026-11-01") {
-        return Response.json([{ calendarDate: "2026-11-01", averageStressLevel: 38 }]);
+        return Response.json([{ calendarDate: "2026-11-01", values: { overallStressLevel: 38 } }]);
       }
       if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") {
         return Response.json([{
