@@ -43,6 +43,7 @@ function stressValue(row: Row): number | null {
     row.stressLevel,
     at(row, "stress", "avgLevel"),
     at(row, "stress", "averageStressLevel"),
+    at(row, "values", "overallStressLevel"),
   );
 }
 
