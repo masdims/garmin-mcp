@@ -483,7 +483,9 @@
         " · REM " + (latestSleep.rem == null ? "—" : secondsToDuration(latestSleep.rem));
       $("#recoveryRhr").textContent = rhr == null ? "—" : fmt(rhr) + " bpm";
       $("#recoveryRhrTrend").textContent = rhr7 == null ? "7-day average unavailable" :
-        "7-day average " + fmt(rhr7, 1) + " bpm" + (rhr7Metric && rhr7Metric.date ? " · " + dateLabel(rhr7Metric.date) : "");
+        "7-day average " + fmt(rhr7, 1) + " bpm" +
+        (rhr7Metric && rhr7Metric.sampleDays ? " · " + rhr7Metric.sampleDays + " recorded days" : "") +
+        (rhr7Metric && rhr7Metric.date ? " · " + dateLabel(rhr7Metric.date) : "");
       $("#recoveryStress").textContent = stress == null ? "—" : fmt(stress);
       $("#recoveryStressNote").textContent = stressMetric && stressMetric.date
         ? "Latest daily value · " + dateLabel(stressMetric.date)
@@ -513,7 +515,7 @@
       renderRecoveryCoverage(snapshot, hrv, sleep, sourceErrors);
       state.recovery = {
         hrv, sleep, daily, body: [], snapshot, latestHrv, latestSleep,
-        rhr, rhr7, stress, bodyMax: bbMax, bodyMin: bbMin,
+        rhr, rhr7, rhr7Metric, stress, bodyMax: bbMax, bodyMin: bbMin,
         spo2: null,
         latestDailyDate: freshest,
         metricDates: {
@@ -934,7 +936,7 @@
       ["RESTING HR", recovery.rhr == null ? "—" : fmt(recovery.rhr) + " bpm", latestDateNote(metricDates.rhr)],
       ["BODY BATTERY MAX", recovery.bodyMax == null ? "—" : fmt(recovery.bodyMax), recovery.bodyMin == null ? "Daily min unavailable" : "Min " + fmt(recovery.bodyMin) + " · " + latestDateNote(metricDates.bodyBattery)],
       ["AVG. STRESS", recovery.stress == null ? "—" : fmt(recovery.stress), latestDateNote(metricDates.stress)],
-      ["7-DAY RESTING HR AVG", recovery.rhr7 == null ? "—" : fmt(recovery.rhr7, 1) + " bpm", "Garmin daily heart-rate average or available daily records"]
+      ["7-DAY RESTING HR AVG", recovery.rhr7 == null ? "—" : fmt(recovery.rhr7, 1) + " bpm", recovery.rhr7Metric && recovery.rhr7Metric.sampleDays ? "Calculated from " + recovery.rhr7Metric.sampleDays + " recorded days" : "Garmin daily average or available records"]
     ];
     target.innerHTML = items.map((item) =>
       '<div class="overview-recovery-item"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) +
@@ -1002,6 +1004,7 @@
       latestSleep: parsedSleep,
       rhr: num(rhrMetric && rhrMetric.value),
       rhr7: num(metrics.restingHeartRate7DayAverage && metrics.restingHeartRate7DayAverage.value),
+      rhr7Metric: metrics.restingHeartRate7DayAverage || null,
       stress: num(stressMetric && stressMetric.value),
       bodyMax: num(batteryMaxMetric && batteryMaxMetric.value),
       bodyMin: num(batteryMinMetric && batteryMinMetric.value),
