@@ -401,19 +401,20 @@
   function metricDateLabel(metric) {
     return metric && metric.date ? dateLabel(metric.date, { day: "2-digit", month: "short" }) : "Date unavailable";
   }
-  function renderRecoveryCoverage(snapshot, hrvRows, sleepRows, snapshotError) {
+  function renderRecoveryCoverage(snapshot, hrvRows, sleepRows, sourceErrors) {
     const node = $("#recoveryDataCoverage");
     if (!node) return;
     const sources = snapshot && snapshot.sources ? snapshot.sources : {};
     const entries = [
-      ["HRV history", hrvRows.length, hrvRows.map(getDate).filter(Boolean).sort().at(-1), null],
-      ["Sleep history", sleepRows.length, sleepRows.map(getDate).filter(Boolean).sort().at(-1), null],
+      ["HRV history", hrvRows.length, hrvRows.map(getDate).filter(Boolean).sort().at(-1), sourceErrors && sourceErrors.hrv],
+      ["Sleep history", sleepRows.length, sleepRows.map(getDate).filter(Boolean).sort().at(-1), sourceErrors && sourceErrors.sleep],
       ["Daily summaries", sources.dailySummaries && sources.dailySummaries.records, sources.dailySummaries && sources.dailySummaries.latestDate, sources.dailySummaries && sources.dailySummaries.error],
       ["Stress endpoint", sources.stress && sources.stress.records, sources.stress && sources.stress.latestDate, sources.stress && sources.stress.error],
       ["Body Battery reports", sources.bodyBattery && sources.bodyBattery.records, sources.bodyBattery && sources.bodyBattery.latestDate, sources.bodyBattery && sources.bodyBattery.error],
       ["Heart-rate fallback", sources.heartRateFallback && sources.heartRateFallback.records, sources.heartRateFallback && sources.heartRateFallback.latestDate, sources.heartRateFallback && sources.heartRateFallback.error]
     ];
     const freshness = snapshot && snapshot.dataFreshness;
+    const snapshotError = sourceErrors && sourceErrors.snapshot;
     const summary = snapshotError
       ? "Recovery snapshot failed: " + snapshotError
       : freshness && freshness.latestAnyDate
@@ -449,6 +450,11 @@
       const snapshotError = results[2].status === "rejected"
         ? String(results[2].reason && results[2].reason.message || results[2].reason)
         : null;
+      const sourceErrors = {
+        hrv: results[0].status === "rejected" ? String(results[0].reason && results[0].reason.message || results[0].reason) : null,
+        sleep: results[1].status === "rejected" ? String(results[1].reason && results[1].reason.message || results[1].reason) : null,
+        snapshot: snapshotError
+      };
       const daily = snapshot && Array.isArray(snapshot.rows) ? snapshot.rows : [];
       const latestHrvRow = hrv.slice().filter((row) => getDate(row) && getDate(row) <= end).sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
       const latestSleepRow = sleep.slice().filter((row) => getDate(row) && getDate(row) <= end).sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
@@ -504,7 +510,7 @@
         '<div class="detail-item"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) + "</strong></div>"
       ).join("");
       renderRecoveryHistory(hrv, sleep, daily);
-      renderRecoveryCoverage(snapshot, hrv, sleep, snapshotError);
+      renderRecoveryCoverage(snapshot, hrv, sleep, sourceErrors);
       state.recovery = {
         hrv, sleep, daily, body: [], snapshot, latestHrv, latestSleep,
         rhr, rhr7, stress, bodyMax: bbMax, bodyMin: bbMin,
