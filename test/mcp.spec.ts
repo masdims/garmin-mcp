@@ -144,7 +144,7 @@ describe("MCP server", () => {
 
   it("exposes one read-only tool per Personal API endpoint", async () => {
     const { tools } = await rpc<{ tools: Array<{ name: string; annotations: Record<string, boolean> }> }>("tools/list");
-    expect(tools).toHaveLength(26);
+    expect(tools).toHaveLength(27);
     expect(tools.every((tool) => tool.name.startsWith("garmin_") && tool.annotations.readOnlyHint)).toBe(true);
   });
 
@@ -164,6 +164,43 @@ describe("MCP server", () => {
       { calendarDate: "2026-01-01", totalSteps: 1000 },
       { calendarDate: "2026-01-29", totalSteps: 1000 },
     ]);
+  });
+
+  it("fills missing recovery fields from dedicated Garmin endpoints", async () => {
+    garmin = mockGarmin((url) => {
+      if (url.pathname === "/usersummary-service/v2/dailysummaries") {
+        return Response.json({ data: [{ calendarDate: "2026-11-01", heartRate: {}, stress: {}, bodyBattery: {} }] });
+      }
+      if (url.pathname === "/usersummary-service/stats/stress/daily/2026-11-01/2026-11-01") {
+        return Response.json([{ calendarDate: "2026-11-01", averageStressLevel: 38 }]);
+      }
+      if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") {
+        return Response.json([{
+          startTimestampLocal: "2026-11-01T00:00:00.0",
+          bodyBatteryValuesArray: [[1793491200000, 42], [1793520000000, 82]],
+        }]);
+      }
+      if (url.pathname === "/wellness-service/wellness/dailyHeartRate") {
+        return Response.json({ calendarDate: "2026-11-01", restingHeartRate: 54, lastSevenDaysAvgRestingHeartRate: 51 });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    const result = await callTool("garmin_get_recovery_snapshot", {
+      startDate: "2026-11-01",
+      endDate: "2026-11-01",
+    });
+    const snapshot = JSON.parse(result.content.at(-1)!.text);
+    expect(snapshot.latest).toMatchObject({
+      restingHeartRate: { date: "2026-11-01", value: 54 },
+      restingHeartRate7DayAverage: { date: "2026-11-01", value: 51 },
+      averageStress: { date: "2026-11-01", value: 38 },
+      bodyBatteryMax: { date: "2026-11-01", value: 82 },
+      bodyBatteryMin: { date: "2026-11-01", value: 42 },
+    });
+    expect(snapshot.sources.heartRateFallback.status).toBe("available");
+    expect(snapshot.sources.stress.records).toBe(1);
+    expect(snapshot.sources.bodyBattery.records).toBe(1);
   });
 
   it("leaves sample arrays out unless asked", async () => {
