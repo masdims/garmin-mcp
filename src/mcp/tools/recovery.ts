@@ -80,11 +80,13 @@ function bodyBatteryValues(row: Row): { min: number | null; max: number | null }
   };
 }
 
-function sourceSummary(rows: Row[], errorMessage?: string) {
+function sourceSummary(rows: Row[], hasMetricValue: (row: Row) => boolean, errorMessage?: string) {
   const dates = rows.map(dateKey).filter(Boolean).sort();
+  const valueRecords = rows.filter(hasMetricValue).length;
   return {
-    status: errorMessage ? "error" : rows.length ? "available" : "empty",
+    status: errorMessage ? (valueRecords ? "partial" : "error") : valueRecords ? "available" : rows.length ? "no_values" : "empty",
     records: rows.length,
+    valueRecords,
     latestDate: dates.at(-1) ?? null,
     ...(errorMessage ? { error: errorMessage.slice(0, 240) } : {}),
   };
@@ -220,9 +222,9 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           row ? { date: String(row.calendarDate), value: numberOrNull(row[key]) } : null;
 
         const sources = {
-          dailySummaries: sourceSummary(dailyRows, dailyError),
-          stress: sourceSummary(stressRows, stressError),
-          bodyBattery: sourceSummary(batteryRows, batteryError),
+          dailySummaries: sourceSummary(dailyRows, (row) => heartRateValue(row) !== null || stressValue(row) !== null || bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, dailyError),
+          stress: sourceSummary(stressRows, (row) => stressValue(row) !== null, stressError),
+          bodyBattery: sourceSummary(batteryRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryError),
           heartRateFallback: {
             requested: needsHeartRate,
             status: heartRateError ? (heartRateRecord ? "partial" : "error") : heartRateRecord ? "available" : needsHeartRate ? "empty" : "not_needed",
