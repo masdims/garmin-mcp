@@ -920,27 +920,26 @@
     }
     const hrv = recovery.latestHrv || {};
     const sleep = recovery.latestSleep || {};
-    const rhrValue = recovery.rhr == null ? "—" : fmt(recovery.rhr) + " bpm";
-    const rhrNote = recovery.rhr7 == null ? "7-day comparison unavailable" : "Previous 7-day avg " + fmt(recovery.rhr7) + " bpm";
-    const hrvNote = [hrv.status && hrv.status !== "—" ? String(hrv.status).replace(/_/g, " ") : null,
-      hrv.weekly == null ? null : "Weekly avg " + fmt(hrv.weekly) + " ms"].filter(Boolean).join(" · ") || "No HRV status returned";
-    const sleepValue = sleep.sleep == null ? "—" : fmt(sleep.sleep / 3600, 1) + " h";
-    const sleepNote = sleep.score == null ? "Latest sleep duration" : "Sleep score " + fmt(sleep.score) + (sleep.qualifier ? " · " + String(sleep.qualifier).replace(/_/g, " ") : "");
+    const metricDates = recovery.metricDates || {};
+    const latestDateNote = (date) => date ? "Latest " + dateLabel(date, { day: "2-digit", month: "short" }) : "No dated reading";
     const items = [
-      ["OVERNIGHT HRV", hrv.avg == null ? "—" : fmt(hrv.avg) + " ms", hrvNote],
-      ["SLEEP DURATION", sleepValue, sleepNote],
-      ["RESTING HR", rhrValue, rhrNote],
-      ["BODY BATTERY MAX", recovery.bodyMax == null ? "—" : fmt(recovery.bodyMax), recovery.bodyMin == null ? "Daily max level" : "Daily min " + fmt(recovery.bodyMin)],
-      ["AVERAGE STRESS", recovery.stress == null ? "—" : fmt(recovery.stress), "Garmin average · scale 0–100"],
-      ["AVERAGE SPO₂", recovery.spo2 == null ? "—" : fmt(recovery.spo2) + "%", recovery.spo2 == null ? "No pulse-ox value returned" : "Garmin daily average"]
+      ["OVERNIGHT HRV", hrv.avg == null ? "—" : fmt(hrv.avg) + " ms", hrv.status ? String(hrv.status).replace(/_/g, " ") + (hrv.date ? " · " + latestDateNote(hrv.date) : "") : "No HRV status returned"],
+      ["SLEEP DURATION", sleep.sleep == null ? "—" : fmt(sleep.sleep / 3600, 1) + " h", sleep.score == null ? "Latest sleep duration" : "Sleep score " + fmt(sleep.score) + (sleep.date ? " · " + latestDateNote(sleep.date) : "")],
+      ["RESTING HR", recovery.rhr == null ? "—" : fmt(recovery.rhr) + " bpm", latestDateNote(metricDates.rhr)],
+      ["BODY BATTERY MAX", recovery.bodyMax == null ? "—" : fmt(recovery.bodyMax), recovery.bodyMin == null ? "Daily min unavailable" : "Min " + fmt(recovery.bodyMin) + " · " + latestDateNote(metricDates.bodyBattery)],
+      ["AVG. STRESS", recovery.stress == null ? "—" : fmt(recovery.stress), latestDateNote(metricDates.stress)],
+      ["7-DAY RESTING HR AVG", recovery.rhr7 == null ? "—" : fmt(recovery.rhr7, 1) + " bpm", "Garmin daily heart-rate average or available daily records"]
     ];
     target.innerHTML = items.map((item) =>
       '<div class="overview-recovery-item"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) +
       '</strong><small>' + esc(item[2]) + '</small></div>'
     ).join("");
-    $("#overviewRecoveryDate").textContent = recovery.latestDailyDate ? "Daily record · " + dateLabel(recovery.latestDailyDate) : "Latest available records";
+    const freshness = recovery.dataFreshness;
+    $("#overviewRecoveryDate").textContent = freshness && freshness.latestAnyDate
+      ? "Latest wellness record · " + dateLabel(freshness.latestAnyDate) +
+        (freshness.staleDays > 0 ? " · " + freshness.staleDays + "d behind" : "")
+      : "No daily wellness records";
   }
-
   function renderOverviewCoach(coach) {
     const target = $("#coachNotes");
     if (!target) return;
@@ -972,36 +971,52 @@
     const results = await Promise.allSettled([
       call("garmin_get_hrv_history", { startDate: start, endDate: end }, { force: !!force }),
       call("garmin_get_sleep_history", { startDate: start, endDate: end, detail: "summary", period: "day" }, { force: !!force }),
-      call("garmin_get_daily_summaries", { startDate: start, endDate: end, detail: "summary", period: "day" }, { force: !!force })
+      call("garmin_get_recovery_snapshot", { startDate: start, endDate: end }, { force: !!force })
     ]);
     const hrvRows = results[0].status === "fulfilled" ? arrayOf(results[0].value, ["hrvSummaries", "data"]) : [];
     const sleepRows = results[1].status === "fulfilled" ? arrayOf(results[1].value, ["sleepSummaries", "data"]) : [];
-    const dailyRows = results[2].status === "fulfilled" ? arrayOf(results[2].value, ["dailySummaries", "data"]) : [];
+    const snapshot = results[2].status === "fulfilled" ? results[2].value : null;
+    const dailyRows = snapshot && Array.isArray(snapshot.rows) ? snapshot.rows : [];
     const latestByDate = (rows) => rows.slice().filter((row) => getDate(row) && getDate(row) <= end).sort((a, b) => getDate(b).localeCompare(getDate(a)))[0];
-    const hrvRow = latestByDate(hrvRows), sleepRow = latestByDate(sleepRows);
-    const todayRow = dailyRows.find((row) => getDate(row) === end);
-    const latestDaily = todayRow || latestByDate(dailyRows);
-    const latestHrv = hrvRow ? parseHrv(hrvRow) : {};
-    const latestSleep = sleepRow ? parseSleep(sleepRow) : {};
-    const rhr = num(latestDaily && latestDaily.restingHeartRate) ?? num(state.daily && state.daily.restingHeartRate);
-    const priorRhr = dailyRows.filter((row) => {
-      const date = getDate(row);
-      return date >= dateAdd(end, -7) && date < end && num(row.restingHeartRate) !== null;
-    }).map((row) => Number(row.restingHeartRate));
-    const rhr7 = priorRhr.length >= 3 ? priorRhr.reduce((sum, value) => sum + value, 0) / priorRhr.length : null;
-    const stress = num(latestDaily && latestDaily.avgStress) ?? num(latestDaily && latestDaily.averageStressLevel) ??
-      num(state.daily && state.daily.averageStressLevel) ?? num(state.daily && state.daily.avgStress);
-    const bodyMax = num(latestDaily && latestDaily.bodyBatteryMax) ?? num(state.daily && recursive(state.daily, ["bodyBatteryMax", "maxValue"], 0));
-    const bodyMin = num(latestDaily && latestDaily.bodyBatteryMin) ?? num(state.daily && recursive(state.daily, ["bodyBatteryMin", "minValue"], 0));
-    const spo2 = num(latestDaily && latestDaily.avgSpO2) ?? num(state.daily && recursive(state.daily, ["averageSpO2", "avgSpO2"], 0));
-    state.recovery = { hrv: hrvRows, sleep: sleepRows, daily: dailyRows, body: [], latestHrv, latestSleep, rhr, rhr7, stress, bodyMax, bodyMin, spo2, latestDailyDate: latestDaily ? getDate(latestDaily) : null, loadedAt: Date.now() };
-    renderOverviewRecovery(state.recovery);
-    const anyLoaded = results.some((result) => result.status === "fulfilled");
+    const latestHrv = latestByDate(hrvRows);
+    const latestSleep = latestByDate(sleepRows);
+    const parsedHrv = latestHrv ? parseHrv(latestHrv) : {};
+    const parsedSleep = latestSleep ? parseSleep(latestSleep) : {};
+    const metrics = snapshot && snapshot.latest ? snapshot.latest : {};
+    const rhrMetric = metrics.restingHeartRate || null;
+    const stressMetric = metrics.averageStress || null;
+    const batteryMaxMetric = metrics.bodyBatteryMax || null;
+    const batteryMinMetric = metrics.bodyBatteryMin || null;
+    const recovery = {
+      hrv: hrvRows,
+      sleep: sleepRows,
+      daily: dailyRows,
+      body: [],
+      latestHrv: parsedHrv,
+      latestSleep: parsedSleep,
+      rhr: num(rhrMetric && rhrMetric.value),
+      rhr7: num(metrics.restingHeartRate7DayAverage && metrics.restingHeartRate7DayAverage.value),
+      stress: num(stressMetric && stressMetric.value),
+      bodyMax: num(batteryMaxMetric && batteryMaxMetric.value),
+      bodyMin: num(batteryMinMetric && batteryMinMetric.value),
+      spo2: null,
+      latestDailyDate: snapshot && snapshot.dataFreshness ? snapshot.dataFreshness.latestAnyDate : null,
+      metricDates: {
+        rhr: rhrMetric && rhrMetric.date,
+        stress: stressMetric && stressMetric.date,
+        bodyBattery: batteryMaxMetric && batteryMaxMetric.date
+      },
+      sources: snapshot && snapshot.sources,
+      dataFreshness: snapshot && snapshot.dataFreshness,
+      loadedAt: Date.now()
+    };
+    state.recovery = recovery;
+    renderOverviewRecovery(recovery);
+    const anyLoaded = hrvRows.length > 0 || sleepRows.length > 0 || dailyRows.length > 0;
     if (anyLoaded) await loadCoachV2(!!force);
     else renderOverviewCoach(null);
     return anyLoaded;
   }
-
   function planWeekDates() { return Array.from({ length: 7 }, (_, i) => dateAdd(state.selectedPlanWeek, i)); }
   function workoutClass(type) {
     if (/interval|tempo|hill/i.test(type)) return "quality";
