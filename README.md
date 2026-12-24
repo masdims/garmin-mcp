@@ -291,6 +291,12 @@ The RunLab V2 PWA includes an overview, activity search and detail (including FI
 
 The app stores its OAuth access/refresh token in this browser's local storage to keep the device connected. Use the Connection page to remove that local session on a shared device. The Garmin Personal API key remains a Cloudflare Worker Secret.
 
+## Recovery data coverage
+
+RunLab Recovery uses the normalized `garmin_get_recovery_snapshot` tool. It joins Garmin's complete daily-summary records with the dedicated daily stress, daily heart-rate, and Body Battery report endpoints. Each metric keeps its own latest available date so a new sleep record does not hide an older but still valid resting-HR or Body Battery record.
+
+The tool also reports source record counts, latest dates, empty responses, API errors and data freshness. Body Battery daily max/min are derived from the recorded Body Battery level samples (not charged/drained energy). If the metrics still have no value, check the source coverage panel in Recovery: an empty source means Garmin returned no record for that range; an API error means the source request failed; an old latest date means the watch/account has not supplied a newer record. RunLab cannot reconstruct measurements that Garmin did not record or sync.
+
 ## Connecting a client
 
 - **Claude (web, desktop, mobile):** on [claude.ai](https://claude.ai), Settings → Connectors → Add custom connector, with the MCP URL. A connector added there is also available in the desktop and mobile apps.
