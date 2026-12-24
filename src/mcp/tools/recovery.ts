@@ -203,14 +203,18 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         const latestWith = (key: string) => rows.slice().reverse().find((row) => numberOrNull(row[key]) !== null) ?? null;
         const latestRhr = latestWith("restingHeartRate");
         const latestStress = latestWith("averageStress");
-        const latestBatteryMax = latestWith("bodyBatteryMax");
-        const latestBatteryMin = latestWith("bodyBatteryMin");
+        const latestBattery = rows.slice().reverse().find((row) =>
+          numberOrNull(row.bodyBatteryMax) !== null || numberOrNull(row.bodyBatteryMin) !== null,
+        ) ?? null;
         const recentRhr = rows
           .filter((row) => String(row.calendarDate) >= addDays(range.end, -6))
           .map((row) => numberOrNull(row.restingHeartRate))
           .filter((value): value is number => value !== null);
         const directSevenDayAverage = heartRateRecord
           ? numberOrNull(heartRateRecord.lastSevenDaysAvgRestingHeartRate)
+          : null;
+        const calculatedSevenDayAverage = recentRhr.length >= 3
+          ? Math.round((recentRhr.reduce((sum, value) => sum + value, 0) / recentRhr.length) * 10) / 10
           : null;
         const dateValue = (row: Row | null, key: string) =>
           row ? { date: String(row.calendarDate), value: numberOrNull(row[key]) } : null;
@@ -245,12 +249,12 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
             restingHeartRate: dateValue(latestRhr, "restingHeartRate"),
             restingHeartRate7DayAverage: directSevenDayAverage !== null
               ? { date: heartRateRecord ? dateKey(heartRateRecord) : String(latestRhr?.calendarDate ?? ""), value: directSevenDayAverage }
-              : recentRhr.length
-                ? { date: String(latestRhr?.calendarDate ?? ""), value: Math.round((recentRhr.reduce((sum, value) => sum + value, 0) / recentRhr.length) * 10) / 10 }
+              : calculatedSevenDayAverage !== null
+                ? { date: String(latestRhr?.calendarDate ?? ""), value: calculatedSevenDayAverage, sampleDays: recentRhr.length }
                 : null,
             averageStress: dateValue(latestStress, "averageStress"),
-            bodyBatteryMax: dateValue(latestBatteryMax, "bodyBatteryMax"),
-            bodyBatteryMin: dateValue(latestBatteryMin, "bodyBatteryMin"),
+            bodyBatteryMax: dateValue(latestBattery, "bodyBatteryMax"),
+            bodyBatteryMin: dateValue(latestBattery, "bodyBatteryMin"),
           },
           rows,
           dataFreshness: {
