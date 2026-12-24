@@ -1,0 +1,263 @@
+import { z } from "zod";
+import { addDays } from "../../garmin/dates";
+import { type ToolContext, READ_ONLY, dateRange, fetchInWindows, resolveRange } from "../context";
+import { error, jsonResult, safely } from "../result";
+
+type Row = Record<string, unknown>;
+
+const asRow = (value: unknown): Row =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
+
+function at(row: unknown, ...path: string[]): unknown {
+  return path.reduce<unknown>((value, key) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+    return (value as Row)[key];
+  }, row);
+}
+
+function numberOrNull(...values: unknown[]): number | null {
+  for (const value of values) {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  }
+  return null;
+}
+
+function dateKey(row: Row): string {
+  const value = row.calendarDate ?? row.date ?? row.startTimestampLocal ?? row.startTimeLocal ??
+    row.startTimestampGMT ?? row.startTimeGMT;
+  if (typeof value !== "string") return "";
+  return value.slice(0, 10);
+}
+
+function latestFirst(rows: Row[]): Row[] {
+  return rows.filter((row) => dateKey(row)).slice().sort((a, b) => dateKey(b).localeCompare(dateKey(a)));
+}
+
+function stressValue(row: Row): number | null {
+  return numberOrNull(
+    row.avgStress,
+    row.averageStressLevel,
+    row.avgStressLevel,
+    row.averageStress,
+    row.stressLevel,
+    at(row, "stress", "avgLevel"),
+    at(row, "stress", "averageStressLevel"),
+  );
+}
+
+function heartRateValue(row: Row): number | null {
+  return numberOrNull(
+    row.restingHeartRate,
+    row.restingHeartRateValue,
+    row.restingHr,
+    at(row, "heartRate", "restingValue"),
+    at(row, "heartRate", "restingHeartRate"),
+  );
+}
+
+function bodyBatteryValues(row: Row): { min: number | null; max: number | null } {
+  const directMin = numberOrNull(
+    row.bodyBatteryMin,
+    row.minValue,
+    at(row, "bodyBattery", "minValue"),
+  );
+  const directMax = numberOrNull(
+    row.bodyBatteryMax,
+    row.maxValue,
+    at(row, "bodyBattery", "maxValue"),
+  );
+  // Garmin's report carries samples as [epochMs, level]. Derive extrema from
+  // observed levels, never from charged/drained energy totals.
+  const pairs = Array.isArray(row.bodyBatteryValuesArray) ? row.bodyBatteryValuesArray : [];
+  const levels = pairs
+    .filter((pair): pair is unknown[] => Array.isArray(pair) && pair.length >= 2)
+    .map((pair) => numberOrNull(pair[1]))
+    .filter((value): value is number => value !== null);
+  return {
+    min: directMin ?? (levels.length ? Math.min(...levels) : null),
+    max: directMax ?? (levels.length ? Math.max(...levels) : null),
+  };
+}
+
+function sourceSummary(rows: Row[], errorMessage?: string) {
+  const dates = rows.map(dateKey).filter(Boolean).sort();
+  return {
+    status: errorMessage ? "error" : rows.length ? "available" : "empty",
+    records: rows.length,
+    latestDate: dates.at(-1) ?? null,
+    ...(errorMessage ? { error: errorMessage.slice(0, 240) } : {}),
+  };
+}
+
+/**
+ * One normalized recovery response. Each metric is joined by its own calendar
+ * date because Garmin can update sleep, HRV, stress, RHR and Body Battery at
+ * different times. Source errors remain visible instead of becoming dashes.
+ */
+export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
+  server.registerTool(
+    "garmin_get_recovery_snapshot",
+    {
+      title: "Get complete recovery snapshot",
+      description:
+        "Return normalized daily resting heart rate, average stress and Body Battery max/min for a date range. Uses full Garmin daily-summary records plus dedicated stress, heart-rate and Body Battery endpoints as fallbacks. Each metric keeps its own latest date; source errors and empty ranges are reported explicitly.",
+      inputSchema: z.object({
+        ...dateRange,
+        days: z.number().int().min(1).max(28).optional().describe("Convenience range length used only when startDate is omitted. Defaults to 28 days."),
+      }),
+      annotations: { title: "Get complete recovery snapshot", ...READ_ONLY },
+    },
+    ({ startDate, endDate, days }) =>
+      safely(async () => {
+        const end = endDate ?? today;
+        const start = startDate ?? addDays(end, -((days ?? 28) - 1));
+        const range = resolveRange(today, { startDate: start, endDate: end }, { maxDays: 28 });
+        if ("error" in range) return error(range.error);
+
+        const [dailyResult, stressResult, batteryResult] = await Promise.allSettled([
+          fetchInWindows<Row>(range.start, range.end, 28, async (from, to) => {
+            const response = await garmin.getJson<{ data?: Row[] }>("/usersummary-service/v2/dailysummaries", {
+              startDate: from,
+              endDate: to,
+            });
+            return response?.data ?? [];
+          }),
+          fetchInWindows<Row>(range.start, range.end, 28, async (from, to) => {
+            const response = await garmin.getJson<unknown>("/usersummary-service/stats/stress/daily/" + from + "/" + to);
+            return Array.isArray(response) ? response.map(asRow) : [];
+          }),
+          fetchInWindows<Row>(range.start, range.end, 28, async (from, to) => {
+            const response = await garmin.getJson<unknown>("/wellness-service/wellness/bodyBattery/reports/daily", {
+              startDate: from,
+              endDate: to,
+            });
+            return Array.isArray(response) ? response.map(asRow) : [];
+          }),
+        ]);
+
+        const dailyRows = dailyResult.status === "fulfilled" ? dailyResult.value : [];
+        const stressRows = stressResult.status === "fulfilled" ? stressResult.value : [];
+        const batteryRows = batteryResult.status === "fulfilled" ? batteryResult.value : [];
+
+        const dailyError = dailyResult.status === "rejected"
+          ? (dailyResult.reason instanceof Error ? dailyResult.reason.message : String(dailyResult.reason))
+          : undefined;
+        const stressError = stressResult.status === "rejected"
+          ? (stressResult.reason instanceof Error ? stressResult.reason.message : String(stressResult.reason))
+          : undefined;
+        const batteryError = batteryResult.status === "rejected"
+          ? (batteryResult.reason instanceof Error ? batteryResult.reason.message : String(batteryResult.reason))
+          : undefined;
+
+        const byDate = new Map<string, Row>();
+        for (const row of [...dailyRows, ...stressRows, ...batteryRows]) {
+          const date = dateKey(row);
+          if (!date || date < range.start || date > range.end) continue;
+          const previous = byDate.get(date) ?? { calendarDate: date };
+          const battery = bodyBatteryValues(row);
+          byDate.set(date, {
+            ...previous,
+            calendarDate: date,
+            restingHeartRate: heartRateValue(row) ?? previous.restingHeartRate ?? null,
+            averageStress: stressValue(row) ?? previous.averageStress ?? null,
+            bodyBatteryMin: battery.min ?? previous.bodyBatteryMin ?? null,
+            bodyBatteryMax: battery.max ?? previous.bodyBatteryMax ?? null,
+          });
+        }
+
+        // Use Garmin's dedicated daily heart-rate endpoint when summary rows
+        // contain no resting-HR field. Check the latest available dates first.
+        let heartRateRecord: Row | null = null;
+        let heartRateError: string | undefined;
+        const needsHeartRate = [...byDate.values()].every((row) => numberOrNull(row.restingHeartRate) === null);
+        if (needsHeartRate) {
+          const candidates = latestFirst(dailyRows).map(dateKey);
+          const dates = [...new Set(candidates.length ? candidates : [
+            range.end, addDays(range.end, -1), addDays(range.end, -2),
+          ])].slice(0, 7);
+          for (const date of dates) {
+            try {
+              const response = await garmin.getJson<unknown>("/wellness-service/wellness/dailyHeartRate", { date });
+              const record = asRow(response);
+              const rhr = heartRateValue(record);
+              if (rhr !== null) {
+                heartRateRecord = { ...record, calendarDate: date };
+                const previous = byDate.get(date) ?? { calendarDate: date };
+                byDate.set(date, {
+                  ...previous,
+                  restingHeartRate: rhr,
+                  lastSevenDaysAvgRestingHeartRate: numberOrNull(record.lastSevenDaysAvgRestingHeartRate),
+                });
+                break;
+              }
+            } catch (cause) {
+              heartRateError = cause instanceof Error ? cause.message : String(cause);
+            }
+          }
+        }
+
+        const rows = [...byDate.values()].sort((a, b) => String(a.calendarDate).localeCompare(String(b.calendarDate)));
+        const latestWith = (key: string) => rows.slice().reverse().find((row) => numberOrNull(row[key]) !== null) ?? null;
+        const latestRhr = latestWith("restingHeartRate");
+        const latestStress = latestWith("averageStress");
+        const latestBatteryMax = latestWith("bodyBatteryMax");
+        const latestBatteryMin = latestWith("bodyBatteryMin");
+        const recentRhr = rows
+          .filter((row) => String(row.calendarDate) >= addDays(range.end, -6))
+          .map((row) => numberOrNull(row.restingHeartRate))
+          .filter((value): value is number => value !== null);
+        const directSevenDayAverage = heartRateRecord
+          ? numberOrNull(heartRateRecord.lastSevenDaysAvgRestingHeartRate)
+          : null;
+        const dateValue = (row: Row | null, key: string) =>
+          row ? { date: String(row.calendarDate), value: numberOrNull(row[key]) } : null;
+
+        const sources = {
+          dailySummaries: sourceSummary(dailyRows, dailyError),
+          stress: sourceSummary(stressRows, stressError),
+          bodyBattery: sourceSummary(batteryRows, batteryError),
+          heartRateFallback: {
+            requested: needsHeartRate,
+            status: heartRateError ? (heartRateRecord ? "partial" : "error") : heartRateRecord ? "available" : needsHeartRate ? "empty" : "not_needed",
+            records: heartRateRecord ? 1 : 0,
+            latestDate: heartRateRecord ? dateKey(heartRateRecord) : null,
+            ...(heartRateError ? { error: heartRateError.slice(0, 240) } : {}),
+          },
+        };
+
+        const anySourceSucceeded = [dailyResult, stressResult, batteryResult].some((result) => result.status === "fulfilled");
+        if (!anySourceSucceeded && !heartRateRecord) {
+          return error("All recovery data sources failed. " + [dailyError, stressError, batteryError, heartRateError].filter(Boolean).join(" | "));
+        }
+
+        const latestAnyDate = rows.map((row) => String(row.calendarDate)).filter(Boolean).sort().at(-1) ?? null;
+        const staleDays = latestAnyDate
+          ? Math.max(0, Math.floor((Date.parse(range.end + "T00:00:00Z") - Date.parse(latestAnyDate + "T00:00:00Z")) / 86_400_000))
+          : null;
+
+        return jsonResult({
+          range: { startDate: range.start, endDate: range.end },
+          generatedAt: new Date().toISOString(),
+          latest: {
+            restingHeartRate: dateValue(latestRhr, "restingHeartRate"),
+            restingHeartRate7DayAverage: directSevenDayAverage !== null
+              ? { date: heartRateRecord ? dateKey(heartRateRecord) : String(latestRhr?.calendarDate ?? ""), value: directSevenDayAverage }
+              : recentRhr.length
+                ? { date: String(latestRhr?.calendarDate ?? ""), value: Math.round((recentRhr.reduce((sum, value) => sum + value, 0) / recentRhr.length) * 10) / 10 }
+                : null,
+            averageStress: dateValue(latestStress, "averageStress"),
+            bodyBatteryMax: dateValue(latestBatteryMax, "bodyBatteryMax"),
+            bodyBatteryMin: dateValue(latestBatteryMin, "bodyBatteryMin"),
+          },
+          rows,
+          dataFreshness: {
+            latestAnyDate,
+            staleDays,
+            todayRecordPresent: rows.some((row) => row.calendarDate === today),
+          },
+          sources,
+        });
+      }),
+  );
+}
