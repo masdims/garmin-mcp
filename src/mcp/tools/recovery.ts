@@ -60,11 +60,13 @@ function heartRateValue(row: Row): number | null {
 function bodyBatteryValues(row: Row): { min: number | null; max: number | null } {
   const directMin = numberOrNull(
     row.bodyBatteryMin,
+    row.bodyBatteryLowestValue,
     row.minValue,
     at(row, "bodyBattery", "minValue"),
   );
   const directMax = numberOrNull(
     row.bodyBatteryMax,
+    row.bodyBatteryHighestValue,
     row.maxValue,
     at(row, "bodyBattery", "maxValue"),
   );
