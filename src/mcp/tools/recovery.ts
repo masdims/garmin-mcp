@@ -67,6 +67,23 @@ function heartRateAverageValue(row: Row): number | null {
   );
 }
 
+function spo2Values(row: Row): { average: number | null; lowest: number | null; latest: number | null } {
+  return {
+    average: numberOrNull(row.averageSpO2, row.averageSpo2, row.avgSpO2, at(row, "pulseOx", "avgValue")),
+    lowest: numberOrNull(row.lowestSpO2, row.minSpO2, at(row, "pulseOx", "minValue")),
+    latest: numberOrNull(row.latestSpO2, row.latestSpO2Value),
+  };
+}
+
+function respirationValue(row: Row): number | null {
+  return numberOrNull(
+    row.avgWakingRespirationValue,
+    row.averageRespirationValue,
+    row.avgRespiration,
+    at(row, "respiration", "avgValue"),
+  );
+}
+
 function bodyBatteryValues(row: Row): { min: number | null; max: number | null } {
   const directMin = numberOrNull(
     row.bodyBatteryMin,
@@ -252,6 +269,9 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         const latestStress = latestWith("averageStress");
         const latestBatteryMax = latestWith("bodyBatteryMax");
         const latestBatteryMin = latestWith("bodyBatteryMin");
+        const latestSpO2 = latestWith("averageSpO2");
+        const latestLowestSpO2 = latestWith("lowestSpO2");
+        const latestRespiration = latestWith("averageRespiration");
         const recentRhr = rows
           .filter((row) => String(row.calendarDate) >= addDays(range.end, -6))
           .map((row) => numberOrNull(row.restingHeartRate))
@@ -265,7 +285,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           row ? { date: String(row.calendarDate), value: numberOrNull(row[key]) } : null;
 
         const sources = {
-          dailySummaries: sourceSummary(dailyRows, (row) => heartRateValue(row) !== null || stressValue(row) !== null || bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, dailyError),
+          dailySummaries: sourceSummary(dailyRows, (row) => heartRateValue(row) !== null || stressValue(row) !== null || bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null || spo2Values(row).average !== null || respirationValue(row) !== null, dailyError),
           heartRateStats: sourceSummary(heartRateStatsRows, (row) => heartRateValue(row) !== null, heartRateStatsError),
           stress: sourceSummary(stressRows, (row) => stressValue(row) !== null, stressError),
           bodyBatteryDailyStats: sourceSummary(batteryStatsRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryStatsError),
@@ -302,6 +322,9 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
             averageStress: dateValue(latestStress, "averageStress"),
             bodyBatteryMax: dateValue(latestBatteryMax, "bodyBatteryMax"),
             bodyBatteryMin: dateValue(latestBatteryMin, "bodyBatteryMin"),
+            averageSpO2: dateValue(latestSpO2, "averageSpO2"),
+            lowestSpO2: dateValue(latestLowestSpO2, "lowestSpO2"),
+            averageRespiration: dateValue(latestRespiration, "averageRespiration"),
           },
           rows,
           dataFreshness: {
