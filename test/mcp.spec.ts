@@ -169,7 +169,7 @@ describe("MCP server", () => {
   it("fills missing recovery fields from dedicated Garmin endpoints", async () => {
     garmin = mockGarmin((url) => {
       if (url.pathname === "/usersummary-service/v2/dailysummaries") {
-        return Response.json({ data: [{ calendarDate: "2026-11-01", heartRate: {}, stress: {}, bodyBattery: {} }] });
+        return Response.json({ data: [{ calendarDate: "2026-11-01", heartRate: {}, stress: {}, bodyBattery: {}, averageSpo2: 97, lowestSpo2: 92, avgWakingRespirationValue: 15.2 }] });
       }
       if (url.pathname === "/usersummary-service/stats/heartRate/daily/2026-11-01/2026-11-01") {
         return Response.json([{ calendarDate: "2026-11-01", values: { restingHeartRate: 54, lastSevenDaysAvgRestingHeartRate: 51 } }]);
@@ -203,6 +203,9 @@ describe("MCP server", () => {
       averageStress: { date: "2026-11-01", value: 38 },
       bodyBatteryMax: { date: "2026-11-01", value: 82 },
       bodyBatteryMin: { date: "2026-11-01", value: 42 },
+      averageSpO2: { date: "2026-11-01", value: 97 },
+      lowestSpO2: { date: "2026-11-01", value: 92 },
+      averageRespiration: { date: "2026-11-01", value: 15.2 },
     });
     expect(snapshot.sources.heartRateStats.valueRecords).toBe(1);
     expect(snapshot.sources.stress.valueRecords).toBe(1);
