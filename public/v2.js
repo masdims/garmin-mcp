@@ -483,11 +483,17 @@
       const stressMetric = latest.averageStress || null;
       const batteryMaxMetric = latest.bodyBatteryMax || null;
       const batteryMinMetric = latest.bodyBatteryMin || null;
+      const spo2Metric = latest.averageSpO2 || null;
+      const lowestSpO2Metric = latest.lowestSpO2 || null;
+      const respirationMetric = latest.averageRespiration || null;
       const rhr = num(rhrMetric && rhrMetric.value);
       const rhr7 = num(rhr7Metric && rhr7Metric.value);
       const stress = num(stressMetric && stressMetric.value);
       const bbMax = num(batteryMaxMetric && batteryMaxMetric.value);
       const bbMin = num(batteryMinMetric && batteryMinMetric.value);
+      const spo2 = num(spo2Metric && spo2Metric.value);
+      const lowestSpO2 = num(lowestSpO2Metric && lowestSpO2Metric.value);
+      const respiration = num(respirationMetric && respirationMetric.value);
 
       $("#recoveryHrv").textContent = latestHrv.avg == null ? "—" : fmt(latestHrv.avg) + " ms";
       $("#recoveryHrvStatus").textContent = String(latestHrv.status || "No overnight HRV status returned").replace(/_/g, " ") +
@@ -525,7 +531,10 @@
         ["7-day resting HR average", rhr7 == null ? "Unavailable" : fmt(rhr7, 1) + " bpm"],
         ["Average stress", stress == null ? "Unavailable" : fmt(stress) + " · " + stressDate],
         ["Body Battery max", bbMax == null ? "Unavailable" : fmt(bbMax) + " · " + batteryMaxDate],
-        ["Body Battery min", bbMin == null ? "Unavailable" : fmt(bbMin) + " · " + batteryMinDate]
+        ["Body Battery min", bbMin == null ? "Unavailable" : fmt(bbMin) + " · " + batteryMinDate],
+        ["Average SpO₂", spo2 == null ? "Unavailable" : fmt(spo2, 1) + "%" + (spo2Metric.date ? " · " + dateLabel(spo2Metric.date) : "")],
+        ["Lowest SpO₂", lowestSpO2 == null ? "Unavailable" : fmt(lowestSpO2, 1) + "%"],
+        ["Average respiration", respiration == null ? "Unavailable" : fmt(respiration, 1) + " breaths/min"]
       ];
       $("#recoveryDetails").innerHTML = details.map((item) =>
         '<div class="detail-item"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) + "</strong></div>"
@@ -535,13 +544,16 @@
       state.recovery = {
         hrv, sleep, daily, body: [], snapshot, latestHrv, latestSleep,
         rhr, rhr7, rhr7Metric, stress, bodyMax: bbMax, bodyMin: bbMin,
-        spo2: null,
+        spo2,
+        respiration,
         latestDailyDate: freshest,
         metricDates: {
           rhr: rhrMetric && rhrMetric.date,
           stress: stressMetric && stressMetric.date,
           bodyBatteryMax: batteryMaxMetric && batteryMaxMetric.date,
-          bodyBatteryMin: batteryMinMetric && batteryMinMetric.date
+          bodyBatteryMin: batteryMinMetric && batteryMinMetric.date,
+          spo2: spo2Metric && spo2Metric.date,
+          respiration: respirationMetric && respirationMetric.date
         },
         sources: snapshot && snapshot.sources,
         dataFreshness: snapshot && snapshot.dataFreshness,
@@ -956,6 +968,7 @@
       ["RESTING HR", recovery.rhr == null ? "—" : fmt(recovery.rhr) + " bpm", latestDateNote(metricDates.rhr)],
       ["BODY BATTERY MAX", recovery.bodyMax == null ? "—" : fmt(recovery.bodyMax), latestDateNote(metricDates.bodyBatteryMax)],
       ["BODY BATTERY MIN", recovery.bodyMin == null ? "—" : fmt(recovery.bodyMin), latestDateNote(metricDates.bodyBatteryMin)],
+      ["AVERAGE SPO₂", recovery.spo2 == null ? "—" : fmt(recovery.spo2, 1) + "%", latestDateNote(metricDates.spo2)],
       ["AVG. STRESS", recovery.stress == null ? "—" : fmt(recovery.stress), latestDateNote(metricDates.stress)],
       ["7-DAY RESTING HR AVG", recovery.rhr7 == null ? "—" : fmt(recovery.rhr7, 1) + " bpm", recovery.rhr7Metric && recovery.rhr7Metric.sampleDays ? "Calculated from " + recovery.rhr7Metric.sampleDays + " recorded days" : "Garmin daily average or available records"]
     ];
@@ -1016,6 +1029,8 @@
     const stressMetric = metrics.averageStress || null;
     const batteryMaxMetric = metrics.bodyBatteryMax || null;
     const batteryMinMetric = metrics.bodyBatteryMin || null;
+    const spo2Metric = metrics.averageSpO2 || null;
+    const respirationMetric = metrics.averageRespiration || null;
     const recovery = {
       hrv: hrvRows,
       sleep: sleepRows,
@@ -1029,13 +1044,16 @@
       stress: num(stressMetric && stressMetric.value),
       bodyMax: num(batteryMaxMetric && batteryMaxMetric.value),
       bodyMin: num(batteryMinMetric && batteryMinMetric.value),
-      spo2: null,
+      spo2: num(spo2Metric && spo2Metric.value),
+      respiration: num(respirationMetric && respirationMetric.value),
       latestDailyDate: snapshot && snapshot.dataFreshness ? snapshot.dataFreshness.latestAnyDate : null,
       metricDates: {
         rhr: rhrMetric && rhrMetric.date,
         stress: stressMetric && stressMetric.date,
         bodyBatteryMax: batteryMaxMetric && batteryMaxMetric.date,
-        bodyBatteryMin: batteryMinMetric && batteryMinMetric.date
+        bodyBatteryMin: batteryMinMetric && batteryMinMetric.date,
+        spo2: spo2Metric && spo2Metric.date,
+        respiration: respirationMetric && respirationMetric.date
       },
       sources: snapshot && snapshot.sources,
       dataFreshness: snapshot && snapshot.dataFreshness,
