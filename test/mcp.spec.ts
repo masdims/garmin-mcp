@@ -259,7 +259,7 @@ describe("MCP server", () => {
       endDate: "2026-11-01",
     });
     const snapshot = JSON.parse(result.content.at(-1)!.text);
-    expect(snapshot.latest.restingHeartRate).toBeNull();
+    expect(snapshot.latest).not.toHaveProperty("restingHeartRate");
     expect(snapshot.latest.restingHeartRate7DayAverage).toMatchObject({
       date: "2026-11-01",
       value: 49,
