@@ -231,16 +231,18 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         let heartRateError: string | undefined;
         // Include calendar days even when the daily-summary endpoint omitted
         // a row; the dedicated HR endpoint may still have a fresh reading.
-        const recentCalendarDates = Array.from({ length: 7 }, (_, index) => addDays(range.end, -index));
+        const recentCalendarDates = Array.from({ length: 7 }, (_, index) => addDays(range.end, -index))
+          .filter((date) => date >= range.start);
         const latestHeartRateStatsRow = latestFirst(heartRateStatsRows)[0] ?? null;
         const latestSeriesDate = latestHeartRateStatsRow ? dateKey(latestHeartRateStatsRow) : null;
         const needsSevenDayAverageFallback = latestHeartRateStatsRow
           ? heartRateAverageValue(latestHeartRateStatsRow) === null
           : true;
-        const dates = [...new Set([
+        const fallbackDates = new Set([
           ...(needsSevenDayAverageFallback ? [latestSeriesDate ?? recentCalendarDates[0]!] : []),
           ...recentCalendarDates.filter((date) => numberOrNull(byDate.get(date)?.restingHeartRate) === null),
-        ])].slice(0, 7);
+        ]);
+        const dates = [...fallbackDates].sort((a, b) => b.localeCompare(a)).slice(0, 7);
         const needsHeartRate = dates.length > 0;
         if (needsHeartRate) {
           for (const date of dates) {
@@ -289,6 +291,9 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         const dateValue = (row: Row | null, key: string) =>
           row ? { date: String(row.calendarDate), value: numberOrNull(row[key]) } : null;
 
+        const fallbackRhrPresent = heartRateValue(heartRateRecord ?? {}) !== null;
+        const fallbackAveragePresent = heartRateAverageValue(heartRateRecord ?? {}) !== null;
+        const fallbackValueCount = Number(fallbackRhrPresent) + Number(fallbackAveragePresent);
         const sources = {
           dailySummaries: sourceSummary(dailyRows, (row) => heartRateValue(row) !== null || stressValue(row) !== null || bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null || spo2Values(row).average !== null || respirationValue(row) !== null, dailyError),
           heartRateStats: sourceSummary(heartRateStatsRows, (row) => heartRateValue(row) !== null, heartRateStatsError),
@@ -297,8 +302,12 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           bodyBatteryReports: sourceSummary(batteryRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryError),
           heartRateFallback: {
             requested: needsHeartRate,
-            status: heartRateError ? (heartRateRecord ? "partial" : "error") : heartRateRecord ? "available" : needsHeartRate ? "empty" : "not_needed",
+            status: heartRateError ? (fallbackValueCount ? "partial" : "error") :
+              fallbackValueCount === 2 ? "available" : fallbackValueCount === 1 ? "partial" : needsHeartRate ? "empty" : "not_needed",
             records: heartRateRecord ? 1 : 0,
+            valueRecords: fallbackValueCount,
+            restingHeartRateReturned: fallbackRhrPresent,
+            sevenDayAverageReturned: fallbackAveragePresent,
             latestDate: heartRateRecord ? dateKey(heartRateRecord) : null,
             ...(heartRateError ? { error: heartRateError.slice(0, 240) } : {}),
           },
