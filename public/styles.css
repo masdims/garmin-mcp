@@ -498,6 +498,7 @@ input[type=date]{color-scheme:dark}
 .recovery-coverage-item span{font-size:8px;color:#9aa7b1;white-space:nowrap}
 .recovery-coverage-item.available span{color:var(--lime)}
 .recovery-coverage-item.empty span,.recovery-coverage-item.no-values span{color:#c0a16e}
+.recovery-coverage-item.not-needed span{color:#7f8b95}
 .recovery-coverage-item.error span,.recovery-coverage-item.partial span{color:#ff9278}
 .recovery-coverage-item small{display:block;font-size:8px;line-height:1.5;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 @media(max-width:760px){.recovery-coverage-grid{grid-template-columns:1fr 1fr}}
