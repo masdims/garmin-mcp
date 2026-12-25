@@ -240,6 +240,39 @@ describe("MCP server", () => {
     expect(snapshot.sources.spo2Fallback.valueRecords).toBe(1);
   });
 
+  it("keeps a seven-day RHR average when the daily RHR value is missing", async () => {
+    garmin = mockGarmin((url) => {
+      if (url.pathname === "/usersummary-service/v2/dailysummaries") {
+        return Response.json({ data: [{ calendarDate: "2026-11-01" }] });
+      }
+      if (url.pathname === "/wellness-service/wellness/dailyHeartRate") {
+        return Response.json({
+          calendarDate: "2026-11-01",
+          lastSevenDaysAvgRestingHeartRate: 49,
+        });
+      }
+      return Response.json([]);
+    });
+
+    const result = await callTool("garmin_get_recovery_snapshot", {
+      startDate: "2026-11-01",
+      endDate: "2026-11-01",
+    });
+    const snapshot = JSON.parse(result.content.at(-1)!.text);
+    expect(snapshot.latest.restingHeartRate).toBeNull();
+    expect(snapshot.latest.restingHeartRate7DayAverage).toMatchObject({
+      date: "2026-11-01",
+      value: 49,
+    });
+    expect(snapshot.sources.heartRateFallback).toMatchObject({
+      status: "partial",
+      records: 1,
+      valueRecords: 1,
+      restingHeartRateReturned: false,
+      sevenDayAverageReturned: true,
+    });
+  });
+
   it("leaves sample arrays out unless asked", async () => {
     garmin = mockGarmin(() => Response.json({ restingHeartRate: 48, heartRateValues: [[0, 50]] }));
     const lean = await callTool("garmin_get_heart_rate", { date: "2026-11-01" });
