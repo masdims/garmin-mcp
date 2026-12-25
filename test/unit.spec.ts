@@ -93,6 +93,10 @@ describe("summaries", () => {
       bodyBatteryDrainedValue: 62,
       moderateIntensityMinutes: 36,
       vigorousIntensityMinutes: 14,
+      averageSpo2: 97,
+      lowestSpo2: 92,
+      latestSpo2: 96,
+      avgWakingRespirationValue: 15.2,
     });
     expect(row).toMatchObject({
       calendarDate: "2026-12-20",
