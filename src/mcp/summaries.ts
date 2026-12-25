@@ -44,9 +44,9 @@ export function summarizeDay(day: Row): Row {
     bodyBatteryMax: day.bodyBatteryHighestValue ?? path(day, "bodyBattery", "maxValue"),
     bodyBatteryCharged: day.bodyBatteryChargedValue ?? path(day, "bodyBattery", "chargedValue"),
     bodyBatteryDrained: day.bodyBatteryDrainedValue ?? path(day, "bodyBattery", "drainedValue"),
-    avgRespiration: day.averageRespirationValue ?? path(day, "respiration", "avgValue"),
-    avgSpO2: day.averageSpO2 ?? day.avgSpO2 ?? path(day, "pulseOx", "avgValue"),
-    minSpO2: day.lowestSpO2 ?? day.minSpO2 ?? path(day, "pulseOx", "minValue"),
+    avgRespiration: day.avgWakingRespirationValue ?? day.averageRespirationValue ?? path(day, "respiration", "avgValue"),
+    avgSpO2: day.averageSpo2 ?? day.averageSpO2 ?? day.avgSpO2 ?? path(day, "pulseOx", "avgValue"),
+    minSpO2: day.lowestSpo2 ?? day.lowestSpO2 ?? day.minSpO2 ?? path(day, "pulseOx", "minValue"),
   };
 }
 
