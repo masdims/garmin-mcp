@@ -171,8 +171,14 @@ describe("MCP server", () => {
       if (url.pathname === "/usersummary-service/v2/dailysummaries") {
         return Response.json({ data: [{ calendarDate: "2026-11-01", heartRate: {}, stress: {}, bodyBattery: {} }] });
       }
+      if (url.pathname === "/usersummary-service/stats/heartRate/daily/2026-11-01/2026-11-01") {
+        return Response.json([{ calendarDate: "2026-11-01", values: { restingHeartRate: 54, lastSevenDaysAvgRestingHeartRate: 51 } }]);
+      }
       if (url.pathname === "/usersummary-service/stats/stress/daily/2026-11-01/2026-11-01") {
         return Response.json([{ calendarDate: "2026-11-01", values: { overallStressLevel: 38 } }]);
+      }
+      if (url.pathname === "/usersummary-service/stats/bodybattery/daily/2026-11-01/2026-11-01") {
+        return Response.json([{ calendarDate: "2026-11-01", values: { bodyBatteryLowestValue: 42, bodyBatteryHighestValue: 82 } }]);
       }
       if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") {
         return Response.json([{
@@ -198,9 +204,9 @@ describe("MCP server", () => {
       bodyBatteryMax: { date: "2026-11-01", value: 82 },
       bodyBatteryMin: { date: "2026-11-01", value: 42 },
     });
-    expect(snapshot.sources.heartRateFallback.status).toBe("available");
-    expect(snapshot.sources.stress.records).toBe(1);
-    expect(snapshot.sources.bodyBattery.records).toBe(1);
+    expect(snapshot.sources.heartRateStats.valueRecords).toBe(1);
+    expect(snapshot.sources.stress.valueRecords).toBe(1);
+    expect(snapshot.sources.bodyBatteryDailyStats.valueRecords).toBe(1);
   });
 
   it("leaves sample arrays out unless asked", async () => {
