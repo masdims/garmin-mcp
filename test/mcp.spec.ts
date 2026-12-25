@@ -212,6 +212,34 @@ describe("MCP server", () => {
     expect(snapshot.sources.bodyBatteryDailyStats.valueRecords).toBe(1);
   });
 
+  it("fills missing Pulse Ox values from the documented daily endpoint", async () => {
+    garmin = mockGarmin((url) => {
+      if (url.pathname === "/usersummary-service/v2/dailysummaries") {
+        return Response.json({ data: [{ calendarDate: "2026-11-01", restingHeartRate: 54, averageStressLevel: 38 }] });
+      }
+      if (url.pathname === "/wellness-service/wellness/daily/spo2acclimation/2026-11-01") {
+        return Response.json({
+          calendarDate: "2026-11-01",
+          averageSpO2: 97,
+          lowestSpO2: 92,
+          latestSpO2: 96,
+        });
+      }
+      return Response.json([]);
+    });
+
+    const result = await callTool("garmin_get_recovery_snapshot", {
+      startDate: "2026-11-01",
+      endDate: "2026-11-01",
+    });
+    const snapshot = JSON.parse(result.content.at(-1)!.text);
+    expect(snapshot.latest).toMatchObject({
+      averageSpO2: { date: "2026-11-01", value: 97 },
+      lowestSpO2: { date: "2026-11-01", value: 92 },
+    });
+    expect(snapshot.sources.spo2Fallback.valueRecords).toBe(1);
+  });
+
   it("leaves sample arrays out unless asked", async () => {
     garmin = mockGarmin(() => Response.json({ restingHeartRate: 48, heartRateValues: [[0, 50]] }));
     const lean = await callTool("garmin_get_heart_rate", { date: "2026-11-01" });
