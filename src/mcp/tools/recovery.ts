@@ -294,15 +294,13 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
               const rhrAverage = heartRateAverageValue(record);
               if (rhrAverage !== null) {
                 heartRateAverageRecord = { ...record, calendarDate: date };
+                const previous = byDate.get(date) ?? { calendarDate: date };
+                byDate.set(date, { ...previous, lastSevenDaysAvgRestingHeartRate: rhrAverage });
               }
               if (rhr !== null) {
                 heartRateRecord = { ...record, calendarDate: date };
                 const previous = byDate.get(date) ?? { calendarDate: date };
-                byDate.set(date, {
-                  ...previous,
-                  restingHeartRate: rhr,
-                  ...(rhrAverage !== null ? { lastSevenDaysAvgRestingHeartRate: rhrAverage } : {}),
-                });
+                byDate.set(date, { ...previous, restingHeartRate: rhr });
                 break;
               }
             } catch (cause) {
