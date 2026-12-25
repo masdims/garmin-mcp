@@ -250,8 +250,10 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
 
         const sources = {
           dailySummaries: sourceSummary(dailyRows, (row) => heartRateValue(row) !== null || stressValue(row) !== null || bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, dailyError),
+          heartRateStats: sourceSummary(heartRateStatsRows, (row) => heartRateValue(row) !== null, heartRateStatsError),
           stress: sourceSummary(stressRows, (row) => stressValue(row) !== null, stressError),
-          bodyBattery: sourceSummary(batteryRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryError),
+          bodyBatteryDailyStats: sourceSummary(batteryStatsRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryStatsError),
+          bodyBatteryReports: sourceSummary(batteryRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryError),
           heartRateFallback: {
             requested: needsHeartRate,
             status: heartRateError ? (heartRateRecord ? "partial" : "error") : heartRateRecord ? "available" : needsHeartRate ? "empty" : "not_needed",
@@ -261,9 +263,9 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           },
         };
 
-        const anySourceSucceeded = [dailyResult, stressResult, batteryResult].some((result) => result.status === "fulfilled");
+        const anySourceSucceeded = [dailyResult, heartRateStatsResult, stressResult, batteryStatsResult, batteryResult].some((result) => result.status === "fulfilled");
         if (!anySourceSucceeded && !heartRateRecord) {
-          return error("All recovery data sources failed. " + [dailyError, stressError, batteryError, heartRateError].filter(Boolean).join(" | "));
+          return error("All recovery data sources failed. " + [dailyError, heartRateStatsError, stressError, batteryStatsError, batteryError, heartRateError].filter(Boolean).join(" | "));
         }
 
         const latestAnyDate = rows.map((row) => String(row.calendarDate)).filter(Boolean).sort().at(-1) ?? null;
