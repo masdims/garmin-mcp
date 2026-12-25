@@ -54,6 +54,8 @@ function heartRateValue(row: Row): number | null {
     row.restingHr,
     at(row, "heartRate", "restingValue"),
     at(row, "heartRate", "restingHeartRate"),
+    at(row, "values", "restingHeartRate"),
+    at(row, "values", "restingHeartRateValue"),
   );
 }
 
@@ -63,12 +65,18 @@ function bodyBatteryValues(row: Row): { min: number | null; max: number | null }
     row.bodyBatteryLowestValue,
     row.minValue,
     at(row, "bodyBattery", "minValue"),
+    at(row, "values", "bodyBatteryLowestValue"),
+    at(row, "values", "lowestValue"),
+    at(row, "values", "minValue"),
   );
   const directMax = numberOrNull(
     row.bodyBatteryMax,
     row.bodyBatteryHighestValue,
     row.maxValue,
     at(row, "bodyBattery", "maxValue"),
+    at(row, "values", "bodyBatteryHighestValue"),
+    at(row, "values", "highestValue"),
+    at(row, "values", "maxValue"),
   );
   // Garmin's report carries samples as [epochMs, level]. Derive extrema from
   // observed levels, never from charged/drained energy totals.
@@ -120,7 +128,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         const range = resolveRange(today, { startDate: start, endDate: end }, { maxDays: 28 });
         if ("error" in range) return error(range.error);
 
-        const [dailyResult, stressResult, batteryResult] = await Promise.allSettled([
+        const [dailyResult, heartRateStatsResult, stressResult, batteryStatsResult, batteryResult] = await Promise.allSettled([
           fetchInWindows<Row>(range.start, range.end, 28, async (from, to) => {
             const response = await garmin.getJson<{ data?: Row[] }>("/usersummary-service/v2/dailysummaries", {
               startDate: from,
@@ -129,7 +137,15 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
             return response?.data ?? [];
           }),
           fetchInWindows<Row>(range.start, range.end, 28, async (from, to) => {
+            const response = await garmin.getJson<unknown>("/usersummary-service/stats/heartRate/daily/" + from + "/" + to);
+            return Array.isArray(response) ? response.map(asRow) : [];
+          }),
+          fetchInWindows<Row>(range.start, range.end, 28, async (from, to) => {
             const response = await garmin.getJson<unknown>("/usersummary-service/stats/stress/daily/" + from + "/" + to);
+            return Array.isArray(response) ? response.map(asRow) : [];
+          }),
+          fetchInWindows<Row>(range.start, range.end, 28, async (from, to) => {
+            const response = await garmin.getJson<unknown>("/usersummary-service/stats/bodybattery/daily/" + from + "/" + to);
             return Array.isArray(response) ? response.map(asRow) : [];
           }),
           fetchInWindows<Row>(range.start, range.end, 28, async (from, to) => {
@@ -142,21 +158,29 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         ]);
 
         const dailyRows = dailyResult.status === "fulfilled" ? dailyResult.value : [];
+        const heartRateStatsRows = heartRateStatsResult.status === "fulfilled" ? heartRateStatsResult.value : [];
         const stressRows = stressResult.status === "fulfilled" ? stressResult.value : [];
+        const batteryStatsRows = batteryStatsResult.status === "fulfilled" ? batteryStatsResult.value : [];
         const batteryRows = batteryResult.status === "fulfilled" ? batteryResult.value : [];
 
         const dailyError = dailyResult.status === "rejected"
           ? (dailyResult.reason instanceof Error ? dailyResult.reason.message : String(dailyResult.reason))
           : undefined;
+        const heartRateStatsError = heartRateStatsResult.status === "rejected"
+          ? (heartRateStatsResult.reason instanceof Error ? heartRateStatsResult.reason.message : String(heartRateStatsResult.reason))
+          : undefined;
         const stressError = stressResult.status === "rejected"
           ? (stressResult.reason instanceof Error ? stressResult.reason.message : String(stressResult.reason))
+          : undefined;
+        const batteryStatsError = batteryStatsResult.status === "rejected"
+          ? (batteryStatsResult.reason instanceof Error ? batteryStatsResult.reason.message : String(batteryStatsResult.reason))
           : undefined;
         const batteryError = batteryResult.status === "rejected"
           ? (batteryResult.reason instanceof Error ? batteryResult.reason.message : String(batteryResult.reason))
           : undefined;
 
         const byDate = new Map<string, Row>();
-        for (const row of [...dailyRows, ...stressRows, ...batteryRows]) {
+        for (const row of [...dailyRows, ...heartRateStatsRows, ...stressRows, ...batteryStatsRows, ...batteryRows]) {
           const date = dateKey(row);
           if (!date || date < range.start || date > range.end) continue;
           const previous = byDate.get(date) ?? { calendarDate: date };
