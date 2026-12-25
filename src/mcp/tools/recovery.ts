@@ -253,6 +253,13 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         const spo2FallbackError = spo2FallbackErrors.length
           ? spo2FallbackErrors.join(" | ")
           : undefined;
+        const spo2FallbackSource = missingSpO2Dates.length
+          ? sourceSummary(
+              spo2FallbackRows,
+              (row) => spo2Values(row).average !== null || spo2Values(row).lowest !== null || spo2Values(row).latest !== null,
+              spo2FallbackError,
+            )
+          : { status: "not_needed", records: 0, valueRecords: 0, latestDate: null };
         for (const row of spo2FallbackRows) {
           const date = dateKey(row);
           const previous = byDate.get(date) ?? { calendarDate: date };
@@ -346,11 +353,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           stress: sourceSummary(stressRows, (row) => stressValue(row) !== null, stressError),
           bodyBatteryDailyStats: sourceSummary(batteryStatsRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryStatsError),
           bodyBatteryReports: sourceSummary(batteryRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryError),
-          spo2Fallback: sourceSummary(
-            spo2FallbackRows,
-            (row) => spo2Values(row).average !== null || spo2Values(row).lowest !== null || spo2Values(row).latest !== null,
-            spo2FallbackError,
-          ),
+          spo2Fallback: spo2FallbackSource,
           heartRateFallback: {
             requested: needsHeartRate,
             status: heartRateError ? (fallbackValueCount ? "partial" : "error") :
