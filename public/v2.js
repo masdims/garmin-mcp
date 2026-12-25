@@ -1034,7 +1034,8 @@
       metricDates: {
         rhr: rhrMetric && rhrMetric.date,
         stress: stressMetric && stressMetric.date,
-        bodyBattery: batteryMaxMetric && batteryMaxMetric.date
+        bodyBatteryMax: batteryMaxMetric && batteryMaxMetric.date,
+        bodyBatteryMin: batteryMinMetric && batteryMinMetric.date
       },
       sources: snapshot && snapshot.sources,
       dataFreshness: snapshot && snapshot.dataFreshness,
