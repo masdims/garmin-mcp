@@ -222,13 +222,14 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
               const response = await garmin.getJson<unknown>("/wellness-service/wellness/dailyHeartRate", { date });
               const record = asRow(response);
               const rhr = heartRateValue(record);
-              if (rhr !== null) {
+              const rhrAverage = heartRateAverageValue(record);
+              if (rhr !== null || rhrAverage !== null) {
                 heartRateRecord = { ...record, calendarDate: date };
                 const previous = byDate.get(date) ?? { calendarDate: date };
                 byDate.set(date, {
                   ...previous,
-                  restingHeartRate: rhr,
-                  lastSevenDaysAvgRestingHeartRate: numberOrNull(record.lastSevenDaysAvgRestingHeartRate),
+                  ...(rhr !== null ? { restingHeartRate: rhr } : {}),
+                  ...(rhrAverage !== null ? { lastSevenDaysAvgRestingHeartRate: rhrAverage } : {}),
                 });
                 break;
               }
