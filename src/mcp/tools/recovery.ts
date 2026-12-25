@@ -225,6 +225,46 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           });
         }
 
+        // Pulse Ox has a documented single-day endpoint. Only request dates
+        // where the range summaries omitted the average or lowest SpO2.
+        const recentSpO2Dates = Array.from({ length: 7 }, (_, index) => addDays(range.end, -index))
+          .filter((date) => date >= range.start);
+        const missingSpO2Dates = recentSpO2Dates.filter((date) => {
+          const existing = byDate.get(date) ?? {};
+          const current = spo2Values(existing);
+          return current.average === null || current.lowest === null;
+        });
+        const spo2FallbackResults = await Promise.allSettled(
+          missingSpO2Dates.map(async (date) => ({
+            ...(asRow(await garmin.getJson<unknown>("/wellness-service/wellness/daily/spo2acclimation/" + date))),
+            calendarDate: date,
+          })),
+        );
+        const spo2FallbackRows = spo2FallbackResults.flatMap((result) =>
+          result.status === "fulfilled" && (
+            spo2Values(result.value).average !== null ||
+            spo2Values(result.value).lowest !== null ||
+            spo2Values(result.value).latest !== null
+          ) ? [result.value] : [],
+        );
+        const spo2FallbackErrors = spo2FallbackResults
+          .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+          .map((result) => result.reason instanceof Error ? result.reason.message : String(result.reason));
+        const spo2FallbackError = spo2FallbackErrors.length
+          ? spo2FallbackErrors.join(" | ")
+          : undefined;
+        for (const row of spo2FallbackRows) {
+          const date = dateKey(row);
+          const previous = byDate.get(date) ?? { calendarDate: date };
+          const spo2 = spo2Values(row);
+          byDate.set(date, {
+            ...previous,
+            averageSpO2: spo2.average ?? previous.averageSpO2 ?? null,
+            lowestSpO2: spo2.lowest ?? previous.lowestSpO2 ?? null,
+            latestSpO2: spo2.latest ?? previous.latestSpO2 ?? null,
+          });
+        }
+
         // Use Garmin's dedicated daily heart-rate endpoint when summary rows
         // contain no resting-HR field. Check the latest available dates first.
         let heartRateRecord: Row | null = null;
@@ -304,6 +344,11 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           stress: sourceSummary(stressRows, (row) => stressValue(row) !== null, stressError),
           bodyBatteryDailyStats: sourceSummary(batteryStatsRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryStatsError),
           bodyBatteryReports: sourceSummary(batteryRows, (row) => bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null, batteryError),
+          spo2Fallback: sourceSummary(
+            spo2FallbackRows,
+            (row) => spo2Values(row).average !== null || spo2Values(row).lowest !== null || spo2Values(row).latest !== null,
+            spo2FallbackError,
+          ),
           heartRateFallback: {
             requested: needsHeartRate,
             status: heartRateError ? (fallbackValueCount ? "partial" : "error") :
