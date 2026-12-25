@@ -338,6 +338,10 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         const fallbackRhrPresent = heartRateValue(heartRateRecord ?? {}) !== null;
         const fallbackAveragePresent = heartRateAverageValue(heartRateAverageRecord ?? {}) !== null;
         const fallbackValueCount = Number(fallbackRhrPresent) + Number(fallbackAveragePresent);
+        const fallbackRecordDates = [...new Set([
+          heartRateRecord ? dateKey(heartRateRecord) : null,
+          heartRateAverageRecord ? dateKey(heartRateAverageRecord) : null,
+        ].filter((date): date is string => Boolean(date)))];
         const sources = {
           dailySummaries: sourceSummary(dailyRows, (row) => heartRateValue(row) !== null || stressValue(row) !== null || bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null || spo2Values(row).average !== null || respirationValue(row) !== null, dailyError),
           heartRateStats: sourceSummary(heartRateStatsRows, (row) => heartRateValue(row) !== null, heartRateStatsError),
@@ -353,7 +357,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
             requested: needsHeartRate,
             status: heartRateError ? (fallbackValueCount ? "partial" : "error") :
               fallbackValueCount === 2 ? "available" : fallbackValueCount === 1 ? "partial" : needsHeartRate ? "empty" : "not_needed",
-            records: heartRateRecord ? 1 : 0,
+            records: fallbackRecordDates.length,
             valueRecords: fallbackValueCount,
             restingHeartRateReturned: fallbackRhrPresent,
             sevenDayAverageReturned: fallbackAveragePresent,
@@ -363,8 +367,8 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         };
 
         const anySourceSucceeded = [dailyResult, heartRateStatsResult, stressResult, batteryStatsResult, batteryResult].some((result) => result.status === "fulfilled");
-        if (!anySourceSucceeded && !heartRateRecord && !heartRateAverageRecord) {
-          return error("All recovery data sources failed. " + [dailyError, heartRateStatsError, stressError, batteryStatsError, batteryError, heartRateError].filter(Boolean).join(" | "));
+        if (!anySourceSucceeded && !heartRateRecord && !heartRateAverageRecord && !spo2FallbackRows.length) {
+          return error("All recovery data sources failed. " + [dailyError, heartRateStatsError, stressError, batteryStatsError, batteryError, spo2FallbackError, heartRateError].filter(Boolean).join(" | "));
         }
 
         const latestAnyDate = rows.map((row) => String(row.calendarDate)).filter(Boolean).sort().at(-1) ?? null;
