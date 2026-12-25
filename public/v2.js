@@ -440,11 +440,14 @@
         const last = entry.latestDate ? dateLabel(entry.latestDate, { day: "2-digit", month: "short" }) : "No date";
         const errorText = entry.error ? String(entry.error) : "";
         const status = errorText ? (values > 0 ? "partial" : "error") :
+          entry.status === "not_needed" ? "not-needed" :
+          entry.status === "partial" ? "partial" :
           values > 0 ? "available" : count > 0 ? "no-values" : "empty";
         const statusLabel = status === "partial" ? "Partial" :
           status === "error" ? "API error" :
           status === "available" ? "Available" :
-          status === "no-values" ? "No metric values" : "No records";
+          status === "no-values" ? "No metric values" :
+          status === "not-needed" ? "Not needed" : "No records";
         const detail = count + " record(s) · " + values + " with value(s) · latest " + last;
         return '<div class="recovery-coverage-item ' + status + '"><div><strong>' + esc(entry.name) +
           '</strong><span>' + esc(statusLabel) + '</span></div><small>' + esc(detail) +
