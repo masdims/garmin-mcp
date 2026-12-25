@@ -418,9 +418,11 @@
         latestDate: latestDate(sleepRows), error: sourceErrors && sourceErrors.sleep
       },
       { name: "Daily summaries", ...sources.dailySummaries },
+      { name: "Heart-rate daily series", ...sources.heartRateStats },
       { name: "Stress endpoint", ...sources.stress },
-      { name: "Body Battery reports", ...sources.bodyBattery },
-      { name: "Heart-rate fallback", ...sources.heartRateFallback, valueRecords: sources.heartRateFallback && sources.heartRateFallback.records }
+      { name: "Body Battery daily series", ...sources.bodyBatteryDailyStats },
+      { name: "Body Battery reports", ...sources.bodyBatteryReports },
+      { name: "Heart-rate day fallback", ...sources.heartRateFallback, valueRecords: sources.heartRateFallback && sources.heartRateFallback.records }
     ];
     const freshness = snapshot && snapshot.dataFreshness;
     const snapshotError = sourceErrors && sourceErrors.snapshot;
