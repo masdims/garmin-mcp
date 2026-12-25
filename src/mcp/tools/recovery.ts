@@ -228,6 +228,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         // Use Garmin's dedicated daily heart-rate endpoint when summary rows
         // contain no resting-HR field. Check the latest available dates first.
         let heartRateRecord: Row | null = null;
+        let heartRateAverageRecord: Row | null = null;
         let heartRateError: string | undefined;
         // Include calendar days even when the daily-summary endpoint omitted
         // a row; the dedicated HR endpoint may still have a fresh reading.
@@ -252,7 +253,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
               const rhr = heartRateValue(record);
               const rhrAverage = heartRateAverageValue(record);
               if (rhrAverage !== null) {
-                heartRateRecord = { ...record, calendarDate: date };
+                heartRateAverageRecord = { ...record, calendarDate: date };
               }
               if (rhr !== null) {
                 heartRateRecord = { ...record, calendarDate: date };
@@ -283,8 +284,11 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           .filter((row) => String(row.calendarDate) >= addDays(range.end, -6))
           .map((row) => numberOrNull(row.restingHeartRate))
           .filter((value): value is number => value !== null);
-        const directSevenDayAverage = heartRateAverageValue(heartRateRecord ?? {}) ??
+        const directSevenDayAverage = heartRateAverageValue(heartRateAverageRecord ?? {}) ??
           heartRateAverageValue(latestHeartRateStatsRow ?? {});
+        const sevenDayAverageDate = heartRateAverageRecord
+          ? dateKey(heartRateAverageRecord)
+          : latestHeartRateStatsRow ? dateKey(latestHeartRateStatsRow) : latestRhr ? dateKey(latestRhr) : null;
         const calculatedSevenDayAverage = recentRhr.length >= 3
           ? Math.round((recentRhr.reduce((sum, value) => sum + value, 0) / recentRhr.length) * 10) / 10
           : null;
@@ -292,7 +296,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           row ? { date: String(row.calendarDate), value: numberOrNull(row[key]) } : null;
 
         const fallbackRhrPresent = heartRateValue(heartRateRecord ?? {}) !== null;
-        const fallbackAveragePresent = heartRateAverageValue(heartRateRecord ?? {}) !== null;
+        const fallbackAveragePresent = heartRateAverageValue(heartRateAverageRecord ?? {}) !== null;
         const fallbackValueCount = Number(fallbackRhrPresent) + Number(fallbackAveragePresent);
         const sources = {
           dailySummaries: sourceSummary(dailyRows, (row) => heartRateValue(row) !== null || stressValue(row) !== null || bodyBatteryValues(row).max !== null || bodyBatteryValues(row).min !== null || spo2Values(row).average !== null || respirationValue(row) !== null, dailyError),
@@ -308,7 +312,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
             valueRecords: fallbackValueCount,
             restingHeartRateReturned: fallbackRhrPresent,
             sevenDayAverageReturned: fallbackAveragePresent,
-            latestDate: heartRateRecord ? dateKey(heartRateRecord) : null,
+            latestDate: [heartRateRecord ? dateKey(heartRateRecord) : null, heartRateAverageRecord ? dateKey(heartRateAverageRecord) : null].filter(Boolean).sort().at(-1) ?? null,
             ...(heartRateError ? { error: heartRateError.slice(0, 240) } : {}),
           },
         };
@@ -329,7 +333,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           latest: {
             restingHeartRate: dateValue(latestRhr, "restingHeartRate"),
             restingHeartRate7DayAverage: directSevenDayAverage !== null
-              ? { date: heartRateRecord ? dateKey(heartRateRecord) : String(latestRhr?.calendarDate ?? ""), value: directSevenDayAverage }
+              ? { date: sevenDayAverageDate ?? String(latestRhr?.calendarDate ?? ""), value: directSevenDayAverage }
               : calculatedSevenDayAverage !== null
                 ? { date: String(latestRhr?.calendarDate ?? ""), value: calculatedSevenDayAverage, sampleDays: recentRhr.length }
                 : null,
