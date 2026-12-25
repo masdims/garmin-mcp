@@ -8,6 +8,7 @@ import { registerAiCoachTool } from "./tools/coach";
 import { registerBodyTools } from "./tools/body";
 import { registerDailyTools } from "./tools/daily";
 import { registerProfileTools } from "./tools/profile";
+import { registerRecoveryTools } from "./tools/recovery";
 import { registerSleepTools } from "./tools/sleep";
 
 export const SERVER_INFO = { name: "garmin-mcp", title: "Garmin Connect", version: "0.1.0" } as const;
@@ -19,7 +20,7 @@ function instructions(date: string, timeZone: string): string {
 Today is ${weekday} ${date} (${timeZone}); today's data is partial until the day ends and the watch syncs. Dates are YYYY-MM-DD in the user's local calendar; when omitted, tools use today. Sleep and overnight HRV belong to the wake-up date, so Friday night's sleep is Saturday's record. "This week" is ambiguous: say which days you used.
 
 Choosing tools:
-- One day at a glance: garmin_get_daily_summary, then garmin_get_sleep and garmin_get_hrv for recovery.
+- One day at a glance: garmin_get_daily_summary, then garmin_get_sleep and garmin_get_hrv for recovery. For a normalized multi-day recovery audit, use garmin_get_recovery_snapshot; it joins daily summaries with dedicated stress, heart-rate and Body Battery sources and reports data freshness and source errors.
 - Trends: garmin_get_daily_summaries, garmin_get_sleep_history, garmin_get_hrv_history, garmin_get_steps, garmin_get_stress, garmin_get_body_battery. Long ranges are split into the windows Garmin allows automatically. For months or a year, use period=week or period=month on the daily and sleep summaries and on garmin_get_weigh_ins, and groupBy on garmin_search_activities for distance or time totals; don't add up rows yourself.
 - Training: garmin_search_activities to find activities, garmin_get_activity for the summary and splits, garmin_get_activity_fit for laps and the second-by-second timeline.
 
@@ -41,6 +42,7 @@ export function createServer(env: Env): McpServer {
   registerActivityTools(ctx);
   registerBodyTools(ctx);
   registerProfileTools(ctx);
+  registerRecoveryTools(ctx);
   registerAiCoachTool(ctx);
   registerPrompts(ctx.server);
   return ctx.server;

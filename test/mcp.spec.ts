@@ -144,7 +144,7 @@ describe("MCP server", () => {
 
   it("exposes one read-only tool per Personal API endpoint", async () => {
     const { tools } = await rpc<{ tools: Array<{ name: string; annotations: Record<string, boolean> }> }>("tools/list");
-    expect(tools).toHaveLength(26);
+    expect(tools).toHaveLength(27);
     expect(tools.every((tool) => tool.name.startsWith("garmin_") && tool.annotations.readOnlyHint)).toBe(true);
   });
 
@@ -164,6 +164,113 @@ describe("MCP server", () => {
       { calendarDate: "2026-01-01", totalSteps: 1000 },
       { calendarDate: "2026-01-29", totalSteps: 1000 },
     ]);
+  });
+
+  it("fills missing recovery fields from dedicated Garmin endpoints", async () => {
+    garmin = mockGarmin((url) => {
+      if (url.pathname === "/usersummary-service/v2/dailysummaries") {
+        return Response.json({ data: [{ calendarDate: "2026-11-01", heartRate: {}, stress: {}, bodyBattery: {}, averageSpo2: 97, lowestSpo2: 92, avgWakingRespirationValue: 15.2 }] });
+      }
+      if (url.pathname === "/usersummary-service/stats/heartRate/daily/2026-11-01/2026-11-01") {
+        return Response.json([{ calendarDate: "2026-11-01", values: { restingHeartRate: 54, lastSevenDaysAvgRestingHeartRate: 51 } }]);
+      }
+      if (url.pathname === "/usersummary-service/stats/stress/daily/2026-11-01/2026-11-01") {
+        return Response.json([{ calendarDate: "2026-11-01", values: { overallStressLevel: 38 } }]);
+      }
+      if (url.pathname === "/usersummary-service/stats/bodybattery/daily/2026-11-01/2026-11-01") {
+        return Response.json([{ calendarDate: "2026-11-01", values: { bodyBatteryLowestValue: 42, bodyBatteryHighestValue: 82 } }]);
+      }
+      if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") {
+        return Response.json([{
+          startTimestampLocal: "2026-11-01T00:00:00.0",
+          bodyBatteryValuesArray: [[1793491200000, 42], [1793520000000, 82]],
+        }]);
+      }
+      if (url.pathname === "/wellness-service/wellness/dailyHeartRate") {
+        return Response.json({ calendarDate: "2026-11-01", restingHeartRate: 54, lastSevenDaysAvgRestingHeartRate: 51 });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    const result = await callTool("garmin_get_recovery_snapshot", {
+      startDate: "2026-11-01",
+      endDate: "2026-11-01",
+    });
+    const snapshot = JSON.parse(result.content.at(-1)!.text);
+    expect(snapshot.latest).toMatchObject({
+      restingHeartRate: { date: "2026-11-01", value: 54 },
+      restingHeartRate7DayAverage: { date: "2026-11-01", value: 51 },
+      averageStress: { date: "2026-11-01", value: 38 },
+      bodyBatteryMax: { date: "2026-11-01", value: 82 },
+      bodyBatteryMin: { date: "2026-11-01", value: 42 },
+      averageSpO2: { date: "2026-11-01", value: 97 },
+      lowestSpO2: { date: "2026-11-01", value: 92 },
+      averageRespiration: { date: "2026-11-01", value: 15.2 },
+    });
+    expect(snapshot.sources.heartRateStats.valueRecords).toBe(1);
+    expect(snapshot.sources.stress.valueRecords).toBe(1);
+    expect(snapshot.sources.bodyBatteryDailyStats.valueRecords).toBe(1);
+  });
+
+  it("fills missing Pulse Ox values from the documented daily endpoint", async () => {
+    garmin = mockGarmin((url) => {
+      if (url.pathname === "/usersummary-service/v2/dailysummaries") {
+        return Response.json({ data: [{ calendarDate: "2026-11-01", restingHeartRate: 54, averageStressLevel: 38 }] });
+      }
+      if (url.pathname === "/wellness-service/wellness/daily/spo2acclimation/2026-11-01") {
+        return Response.json({
+          calendarDate: "2026-11-01",
+          averageSpO2: 97,
+          lowestSpO2: 92,
+          latestSpO2: 96,
+        });
+      }
+      return Response.json([]);
+    });
+
+    const result = await callTool("garmin_get_recovery_snapshot", {
+      startDate: "2026-11-01",
+      endDate: "2026-11-01",
+    });
+    const snapshot = JSON.parse(result.content.at(-1)!.text);
+    expect(snapshot.latest).toMatchObject({
+      averageSpO2: { date: "2026-11-01", value: 97 },
+      lowestSpO2: { date: "2026-11-01", value: 92 },
+    });
+    expect(snapshot.sources.spo2Fallback.valueRecords).toBe(1);
+  });
+
+  it("keeps a seven-day RHR average when the daily RHR value is missing", async () => {
+    garmin = mockGarmin((url) => {
+      if (url.pathname === "/usersummary-service/v2/dailysummaries") {
+        return Response.json({ data: [{ calendarDate: "2026-11-01" }] });
+      }
+      if (url.pathname === "/wellness-service/wellness/dailyHeartRate") {
+        return Response.json({
+          calendarDate: "2026-11-01",
+          lastSevenDaysAvgRestingHeartRate: 49,
+        });
+      }
+      return Response.json([]);
+    });
+
+    const result = await callTool("garmin_get_recovery_snapshot", {
+      startDate: "2026-11-01",
+      endDate: "2026-11-01",
+    });
+    const snapshot = JSON.parse(result.content.at(-1)!.text);
+    expect(snapshot.latest).not.toHaveProperty("restingHeartRate");
+    expect(snapshot.latest.restingHeartRate7DayAverage).toMatchObject({
+      date: "2026-11-01",
+      value: 49,
+    });
+    expect(snapshot.sources.heartRateFallback).toMatchObject({
+      status: "partial",
+      records: 1,
+      valueRecords: 1,
+      restingHeartRateReturned: false,
+      sevenDayAverageReturned: true,
+    });
   });
 
   it("leaves sample arrays out unless asked", async () => {

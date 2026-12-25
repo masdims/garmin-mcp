@@ -21,28 +21,32 @@ const path = (row: unknown, ...keys: string[]): unknown =>
   keys.reduce<unknown>((value, key) => (value && typeof value === "object" ? (value as Row)[key] : undefined), row);
 
 export function summarizeDay(day: Row): Row {
+  // Garmin daily-summary payloads vary by endpoint/version. Some fields are
+  // returned flat (DailyStats DTO), while older responses nest them under
+  // movement / heartRate / stress / bodyBattery. Prefer an explicitly
+  // returned flat value, then fall back to the nested representation.
   return {
     calendarDate: day.calendarDate,
-    steps: path(day, "movement", "steps", "value"),
-    stepGoal: path(day, "movement", "steps", "goal"),
-    distanceMeters: path(day, "movement", "steps", "distanceInMeters"),
-    floorsAscended: path(day, "movement", "floorsAscended", "value"),
-    totalCalories: path(day, "calories", "burnedTotal"),
-    activeCalories: path(day, "calories", "burnedActive"),
-    restingHeartRate: path(day, "heartRate", "restingValue"),
-    minHeartRate: path(day, "heartRate", "minValue"),
-    maxHeartRate: path(day, "heartRate", "maxValue"),
-    moderateIntensityMinutes: path(day, "intensityMinutes", "moderate"),
-    vigorousIntensityMinutes: path(day, "intensityMinutes", "vigorous"),
-    avgStress: path(day, "stress", "avgLevel"),
-    maxStress: path(day, "stress", "maxLevel"),
-    bodyBatteryMin: path(day, "bodyBattery", "minValue"),
-    bodyBatteryMax: path(day, "bodyBattery", "maxValue"),
-    bodyBatteryCharged: path(day, "bodyBattery", "chargedValue"),
-    bodyBatteryDrained: path(day, "bodyBattery", "drainedValue"),
-    avgRespiration: path(day, "respiration", "avgValue"),
-    avgSpO2: path(day, "pulseOx", "avgValue"),
-    minSpO2: path(day, "pulseOx", "minValue"),
+    steps: day.totalSteps ?? path(day, "movement", "steps", "value"),
+    stepGoal: day.dailyStepGoal ?? path(day, "movement", "steps", "goal"),
+    distanceMeters: day.totalDistanceMeters ?? path(day, "movement", "steps", "distanceInMeters"),
+    floorsAscended: day.floorsAscended ?? path(day, "movement", "floorsAscended", "value"),
+    totalCalories: day.totalKilocalories ?? path(day, "calories", "burnedTotal"),
+    activeCalories: day.activeKilocalories ?? path(day, "calories", "burnedActive"),
+    restingHeartRate: day.restingHeartRate ?? path(day, "heartRate", "restingValue"),
+    minHeartRate: day.minHeartRate ?? path(day, "heartRate", "minValue"),
+    maxHeartRate: day.maxHeartRate ?? path(day, "heartRate", "maxValue"),
+    moderateIntensityMinutes: day.moderateIntensityMinutes ?? path(day, "intensityMinutes", "moderate"),
+    vigorousIntensityMinutes: day.vigorousIntensityMinutes ?? path(day, "intensityMinutes", "vigorous"),
+    avgStress: day.averageStressLevel ?? day.avgStress ?? path(day, "stress", "avgLevel"),
+    maxStress: day.maxStressLevel ?? path(day, "stress", "maxLevel"),
+    bodyBatteryMin: day.bodyBatteryLowestValue ?? path(day, "bodyBattery", "minValue"),
+    bodyBatteryMax: day.bodyBatteryHighestValue ?? path(day, "bodyBattery", "maxValue"),
+    bodyBatteryCharged: day.bodyBatteryChargedValue ?? path(day, "bodyBattery", "chargedValue"),
+    bodyBatteryDrained: day.bodyBatteryDrainedValue ?? path(day, "bodyBattery", "drainedValue"),
+    avgRespiration: day.avgWakingRespirationValue ?? day.averageRespirationValue ?? path(day, "respiration", "avgValue"),
+    avgSpO2: day.averageSpo2 ?? day.averageSpO2 ?? day.avgSpO2 ?? path(day, "pulseOx", "avgValue"),
+    minSpO2: day.lowestSpo2 ?? day.lowestSpO2 ?? day.minSpO2 ?? path(day, "pulseOx", "minValue"),
   };
 }
 
