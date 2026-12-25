@@ -116,6 +116,9 @@ describe("summaries", () => {
       bodyBatteryDrained: 62,
       moderateIntensityMinutes: 36,
       vigorousIntensityMinutes: 14,
+      avgSpO2: 97,
+      minSpO2: 92,
+      avgRespiration: 15.2,
     });
   });
 
