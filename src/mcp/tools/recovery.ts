@@ -318,7 +318,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         };
 
         const anySourceSucceeded = [dailyResult, heartRateStatsResult, stressResult, batteryStatsResult, batteryResult].some((result) => result.status === "fulfilled");
-        if (!anySourceSucceeded && !heartRateRecord) {
+        if (!anySourceSucceeded && !heartRateRecord && !heartRateAverageRecord) {
           return error("All recovery data sources failed. " + [dailyError, heartRateStatsError, stressError, batteryStatsError, batteryError, heartRateError].filter(Boolean).join(" | "));
         }
 
