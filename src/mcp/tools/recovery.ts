@@ -210,9 +210,13 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         // Include calendar days even when the daily-summary endpoint omitted
         // a row; the dedicated HR endpoint may still have a fresh reading.
         const recentCalendarDates = Array.from({ length: 7 }, (_, index) => addDays(range.end, -index));
-        const latestSeriesDate = latestFirst(heartRateStatsRows).map(dateKey)[0];
+        const latestHeartRateStatsRow = latestFirst(heartRateStatsRows)[0] ?? null;
+        const latestSeriesDate = latestHeartRateStatsRow ? dateKey(latestHeartRateStatsRow) : null;
+        const needsSevenDayAverageFallback = latestHeartRateStatsRow
+          ? heartRateAverageValue(latestHeartRateStatsRow) === null
+          : true;
         const dates = [...new Set([
-          latestSeriesDate ?? recentCalendarDates[0]!,
+          ...(needsSevenDayAverageFallback ? [latestSeriesDate ?? recentCalendarDates[0]!] : []),
           ...recentCalendarDates.filter((date) => numberOrNull(byDate.get(date)?.restingHeartRate) === null),
         ])].slice(0, 7);
         const needsHeartRate = dates.length > 0;
@@ -243,16 +247,14 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         const latestWith = (key: string) => rows.slice().reverse().find((row) => numberOrNull(row[key]) !== null) ?? null;
         const latestRhr = latestWith("restingHeartRate");
         const latestStress = latestWith("averageStress");
-        const latestBattery = rows.slice().reverse().find((row) =>
-          numberOrNull(row.bodyBatteryMax) !== null || numberOrNull(row.bodyBatteryMin) !== null,
-        ) ?? null;
+        const latestBatteryMax = latestWith("bodyBatteryMax");
+        const latestBatteryMin = latestWith("bodyBatteryMin");
         const recentRhr = rows
           .filter((row) => String(row.calendarDate) >= addDays(range.end, -6))
           .map((row) => numberOrNull(row.restingHeartRate))
           .filter((value): value is number => value !== null);
-        const latestHeartRateStats = latestFirst(heartRateStatsRows)[0] ?? null;
         const directSevenDayAverage = heartRateAverageValue(heartRateRecord ?? {}) ??
-          (latestHeartRateStats ? heartRateAverageValue(latestHeartRateStats) : null);
+          heartRateAverageValue(latestHeartRateStatsRow ?? {});
         const calculatedSevenDayAverage = recentRhr.length >= 3
           ? Math.round((recentRhr.reduce((sum, value) => sum + value, 0) / recentRhr.length) * 10) / 10
           : null;
@@ -295,8 +297,8 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
                 ? { date: String(latestRhr?.calendarDate ?? ""), value: calculatedSevenDayAverage, sampleDays: recentRhr.length }
                 : null,
             averageStress: dateValue(latestStress, "averageStress"),
-            bodyBatteryMax: dateValue(latestBattery, "bodyBatteryMax"),
-            bodyBatteryMin: dateValue(latestBattery, "bodyBatteryMin"),
+            bodyBatteryMax: dateValue(latestBatteryMax, "bodyBatteryMax"),
+            bodyBatteryMin: dateValue(latestBatteryMin, "bodyBatteryMin"),
           },
           rows,
           dataFreshness: {
