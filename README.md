@@ -297,6 +297,8 @@ RunLab Recovery uses the normalized `garmin_get_recovery_snapshot` tool. It join
 
 The daily-series heart-rate and Body Battery routes are documented by community Garmin Connect clients but are not listed in Garmin's current Personal API Swagger endpoint catalogue. They are treated as optional fallbacks: if Garmin rejects one, the source panel reports the error and the other sources remain available. The documented `/wellness-service/wellness/dailyHeartRate` and `/wellness-service/wellness/bodyBattery/reports/daily` routes remain the fallback paths.
 
+For recent dates where the v2 daily summary has no Pulse Ox values, RunLab calls Garmin's documented `/wellness-service/wellness/daily/spo2acclimation/{calendarDate}` endpoint. It only requests dates with missing average or lowest SpO2; this fallback is capped at the latest seven days in the requested range.
+
 Each metric keeps its own latest available date so a new sleep record does not make an older but still valid resting-HR or Body Battery value look current. The tool reports source record counts, records with actual metric values, latest dates, empty responses, API errors and data freshness. Body Battery max/min are taken from daily low/high values when present, or calculated from recorded `bodyBatteryValuesArray` levels (never from charged/drained energy). If a metric still has no value, check the source coverage panel in Recovery: an empty source means Garmin returned no record for that range; `No metric values` means records were returned without that measurement; an API error means the source request failed; an old latest date means Garmin has no newer synced record. RunLab cannot reconstruct measurements that Garmin did not record or sync.
 
 ## Connecting a client
