@@ -422,6 +422,7 @@
       { name: "Stress endpoint", ...sources.stress },
       { name: "Body Battery daily series", ...sources.bodyBatteryDailyStats },
       { name: "Body Battery reports", ...sources.bodyBatteryReports },
+      { name: "Pulse Ox day fallback", ...sources.spo2Fallback },
       { name: "Heart-rate day fallback", ...sources.heartRateFallback }
     ];
     const freshness = snapshot && snapshot.dataFreshness;
