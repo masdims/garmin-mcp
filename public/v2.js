@@ -513,7 +513,8 @@
         : "No daily wellness records";
       const rhrDate = rhrMetric && rhrMetric.date ? dateLabel(rhrMetric.date) : "No source date";
       const stressDate = stressMetric && stressMetric.date ? dateLabel(stressMetric.date) : "No source date";
-      const batteryDate = batteryMaxMetric && batteryMaxMetric.date ? dateLabel(batteryMaxMetric.date) : "No source date";
+      const batteryMaxDate = batteryMaxMetric && batteryMaxMetric.date ? dateLabel(batteryMaxMetric.date) : "No source date";
+      const batteryMinDate = batteryMinMetric && batteryMinMetric.date ? dateLabel(batteryMinMetric.date) : "No source date";
       const details = [
         ["HRV status", latestHrv.status || "Unavailable"],
         ["Last-night HRV", latestHrv.avg == null ? "Unavailable" : fmt(latestHrv.avg) + " ms" + (latestHrv.date ? " · " + dateLabel(latestHrv.date) : "")],
@@ -523,7 +524,8 @@
         ["Resting HR", rhr == null ? "Unavailable" : fmt(rhr) + " bpm · " + rhrDate],
         ["7-day resting HR average", rhr7 == null ? "Unavailable" : fmt(rhr7, 1) + " bpm"],
         ["Average stress", stress == null ? "Unavailable" : fmt(stress) + " · " + stressDate],
-        ["Body Battery max / min", bbMax == null && bbMin == null ? "Unavailable" : fmt(bbMax) + " / " + fmt(bbMin) + " · " + batteryDate]
+        ["Body Battery max", bbMax == null ? "Unavailable" : fmt(bbMax) + " · " + batteryMaxDate],
+        ["Body Battery min", bbMin == null ? "Unavailable" : fmt(bbMin) + " · " + batteryMinDate]
       ];
       $("#recoveryDetails").innerHTML = details.map((item) =>
         '<div class="detail-item"><span>' + esc(item[0]) + '</span><strong>' + esc(item[1]) + "</strong></div>"
@@ -538,7 +540,8 @@
         metricDates: {
           rhr: rhrMetric && rhrMetric.date,
           stress: stressMetric && stressMetric.date,
-          bodyBattery: batteryMaxMetric && batteryMaxMetric.date
+          bodyBatteryMax: batteryMaxMetric && batteryMaxMetric.date,
+          bodyBatteryMin: batteryMinMetric && batteryMinMetric.date
         },
         sources: snapshot && snapshot.sources,
         dataFreshness: snapshot && snapshot.dataFreshness,
@@ -951,7 +954,8 @@
       ["OVERNIGHT HRV", hrv.avg == null ? "—" : fmt(hrv.avg) + " ms", hrv.status ? String(hrv.status).replace(/_/g, " ") + (hrv.date ? " · " + latestDateNote(hrv.date) : "") : "No HRV status returned"],
       ["SLEEP DURATION", sleep.sleep == null ? "—" : fmt(sleep.sleep / 3600, 1) + " h", sleep.score == null ? "Latest sleep duration" : "Sleep score " + fmt(sleep.score) + (sleep.date ? " · " + latestDateNote(sleep.date) : "")],
       ["RESTING HR", recovery.rhr == null ? "—" : fmt(recovery.rhr) + " bpm", latestDateNote(metricDates.rhr)],
-      ["BODY BATTERY MAX", recovery.bodyMax == null ? "—" : fmt(recovery.bodyMax), recovery.bodyMin == null ? "Daily min unavailable" : "Min " + fmt(recovery.bodyMin) + " · " + latestDateNote(metricDates.bodyBattery)],
+      ["BODY BATTERY MAX", recovery.bodyMax == null ? "—" : fmt(recovery.bodyMax), latestDateNote(metricDates.bodyBatteryMax)],
+      ["BODY BATTERY MIN", recovery.bodyMin == null ? "—" : fmt(recovery.bodyMin), latestDateNote(metricDates.bodyBatteryMin)],
       ["AVG. STRESS", recovery.stress == null ? "—" : fmt(recovery.stress), latestDateNote(metricDates.stress)],
       ["7-DAY RESTING HR AVG", recovery.rhr7 == null ? "—" : fmt(recovery.rhr7, 1) + " bpm", recovery.rhr7Metric && recovery.rhr7Metric.sampleDays ? "Calculated from " + recovery.rhr7Metric.sampleDays + " recorded days" : "Garmin daily average or available records"]
     ];
