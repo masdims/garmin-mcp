@@ -210,6 +210,7 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           if (!date || date < range.start || date > range.end) continue;
           const previous = byDate.get(date) ?? { calendarDate: date };
           const battery = bodyBatteryValues(row);
+          const spo2 = spo2Values(row);
           byDate.set(date, {
             ...previous,
             calendarDate: date,
@@ -217,6 +218,10 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
             averageStress: stressValue(row) ?? previous.averageStress ?? null,
             bodyBatteryMin: battery.min ?? previous.bodyBatteryMin ?? null,
             bodyBatteryMax: battery.max ?? previous.bodyBatteryMax ?? null,
+            averageSpO2: spo2.average ?? previous.averageSpO2 ?? null,
+            lowestSpO2: spo2.lowest ?? previous.lowestSpO2 ?? null,
+            latestSpO2: spo2.latest ?? previous.latestSpO2 ?? null,
+            averageRespiration: respirationValue(row) ?? previous.averageRespiration ?? null,
           });
         }
 
