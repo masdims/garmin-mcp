@@ -59,6 +59,14 @@ function heartRateValue(row: Row): number | null {
   );
 }
 
+function heartRateAverageValue(row: Row): number | null {
+  return numberOrNull(
+    row.lastSevenDaysAvgRestingHeartRate,
+    row.lastSevenDaysAverageRestingHeartRate,
+    at(row, "values", "lastSevenDaysAvgRestingHeartRate"),
+  );
+}
+
 function bodyBatteryValues(row: Row): { min: number | null; max: number | null } {
   const directMin = numberOrNull(
     row.bodyBatteryMin,
@@ -202,9 +210,11 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
         // Include calendar days even when the daily-summary endpoint omitted
         // a row; the dedicated HR endpoint may still have a fresh reading.
         const recentCalendarDates = Array.from({ length: 7 }, (_, index) => addDays(range.end, -index));
-        const dates = recentCalendarDates.filter((date) =>
-          numberOrNull(byDate.get(date)?.restingHeartRate) === null,
-        );
+        const latestSeriesDate = latestFirst(heartRateStatsRows).map(dateKey)[0];
+        const dates = [...new Set([
+          latestSeriesDate ?? recentCalendarDates[0]!,
+          ...recentCalendarDates.filter((date) => numberOrNull(byDate.get(date)?.restingHeartRate) === null),
+        ])].slice(0, 7);
         const needsHeartRate = dates.length > 0;
         if (needsHeartRate) {
           for (const date of dates) {
@@ -239,9 +249,9 @@ export function registerRecoveryTools({ server, garmin, today }: ToolContext) {
           .filter((row) => String(row.calendarDate) >= addDays(range.end, -6))
           .map((row) => numberOrNull(row.restingHeartRate))
           .filter((value): value is number => value !== null);
-        const directSevenDayAverage = heartRateRecord
-          ? numberOrNull(heartRateRecord.lastSevenDaysAvgRestingHeartRate)
-          : null;
+        const latestHeartRateStats = latestFirst(heartRateStatsRows)[0] ?? null;
+        const directSevenDayAverage = heartRateAverageValue(heartRateRecord ?? {}) ??
+          (latestHeartRateStats ? heartRateAverageValue(latestHeartRateStats) : null);
         const calculatedSevenDayAverage = recentRhr.length >= 3
           ? Math.round((recentRhr.reduce((sum, value) => sum + value, 0) / recentRhr.length) * 10) / 10
           : null;
